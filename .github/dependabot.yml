@@ -4,7 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-      day: wednesday
     versioning-strategy: increase-if-necessary
     groups:
       routine:
