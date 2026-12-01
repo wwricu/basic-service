@@ -2,8 +2,8 @@ import asyncio
 import base64
 import hashlib
 import hmac
-import time
 import uuid
+from datetime import datetime
 
 import bcrypt
 import pyotp
@@ -11,11 +11,11 @@ from fastapi import HTTPException, Request, Response, status
 from loguru import logger as log
 
 import wwricu.service.manage as manage_service
-from wwricu.component.cache import sys_cache
+from wwricu.component.cache import session_cache, sys_cache
 from wwricu.config import app_config, env
-from wwricu.domain.common import LoginRO, LoginVO
+from wwricu.domain.common import LoginRO, LoginVO, SessionVO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
-from wwricu.domain.enum import ConfigKeyEnum
+from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
 
 
 async def authenticate(login_request: LoginRO, request: Request, response: Response) -> LoginVO:
@@ -65,17 +65,16 @@ async def is_admin(request: Request, response: Response) -> bool:
     if session_id is None or cookie_sign is None:
         return False
 
-    if (
-        not isinstance(issue_time := await sys_cache.get(session_id), int) or
-        issue_time < 0 or
-        int(time.time()) - issue_time >= TimeConst.COOKIE_MAX_AGE or
-        hmac_sign(session_id) != cookie_sign
-    ):
+    session: SessionVO | None = await session_cache.get(session_id)
+    if session is None or not hmac.compare_digest(hmac_sign(session_id), cookie_sign):
         log.warning(f'Unauthorized access to {request.url.path}')
         return False
 
-    if issue_time + TimeConst.ONE_DAY_SECONDS < int(time.time()):
-        log.info(f'{session_id} renew')
+    now = datetime.now()
+    session.last_active = now
+    session.ua = request.headers.get('user-agent', '')
+    if session.issue_time + TimeConst.ONE_DAY_SECONDS < now.timestamp():
+        session.issue_time = int(now.timestamp())
         await login(session_id, response)
     return True
 
@@ -85,7 +84,14 @@ def hmac_sign(plain: str) -> str:
 
 
 async def login(session_id: str, response: Response):
-    await sys_cache.set(session_id, int(time.time()), TimeConst.COOKIE_MAX_AGE)
+    # reuse the stored record so fields the caller just refreshed survive renewal
+    session: SessionVO = await session_cache.get(session_id) or SessionVO(id=session_id)
+    await session_cache.set(session_id, session, TimeConst.COOKIE_MAX_AGE)
+    login_sessions = await session_cache.get(CacheKeyEnum.SESSION_IDS) or []
+    if session_id not in login_sessions:
+        login_sessions = [sid for sid in login_sessions if await session_cache.get(sid) is not None]
+        login_sessions.append(session_id)
+        await session_cache.set(CacheKeyEnum.SESSION_IDS, login_sessions, 0)
     response.set_cookie(CommonConst.SESSION_ID, session_id, TimeConst.COOKIE_MAX_AGE, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
     response.set_cookie(CommonConst.COOKIE_SIGN, hmac_sign(session_id), TimeConst.COOKIE_MAX_AGE, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
 
@@ -105,4 +111,4 @@ async def logout(request: Request, response: Response):
         return
     response.delete_cookie(CommonConst.SESSION_ID, domain=env.BASE_DOMAIN)
     response.delete_cookie(CommonConst.COOKIE_SIGN, domain=env.BASE_DOMAIN)
-    await sys_cache.delete(session_id)
+    await session_cache.delete(session_id)

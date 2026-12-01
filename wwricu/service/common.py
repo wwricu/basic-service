@@ -1,10 +1,11 @@
 import asyncio
 import functools
-import sys
-import time
+import os
+import signal
 import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import datetime, UTC
 from pathlib import Path
 
 from anyio import open_file
@@ -18,7 +19,7 @@ from wwricu.component.cache import LocalCache, image_cache, sys_cache
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
 from wwricu.database import post_db, tag_db
-from wwricu.domain.constant import CommonConst, TimeConst
+from wwricu.domain.constant import TimeConst
 from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, TagTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
@@ -26,28 +27,27 @@ from wwricu.domain.tag import TagQueryDTO
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    scheduler = AsyncIOScheduler()
+    scheduler = AsyncIOScheduler(timezone=UTC)
     try:
 
         await download_database()
         await database_manager.init()
         LocalCache.init()
 
-        scheduler.add_job(backup_database, trigger=CronTrigger(day_of_week=0, hour=3))
-        scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=4))
+        scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
+        scheduler.add_job(backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
         scheduler.start()
 
-        await sys_cache.set(CacheKeyEnum.STARTUP_TIMESTAMP, int(time.time()), 0)
         await refresh_counts()
 
-        log.info(f'{app.title} startup')
+        log.info(f'{app.title} {env.VERSION} startup')
         yield
     finally:
         scheduler.shutdown()
         await LocalCache.shutdown()
         await upload_database()
         await database_manager.close()
-        log.info(f'{app.title} Exit')
+        log.info(f'{app.title} {env.VERSION} exit')
         await log.complete()
 
 
@@ -62,7 +62,7 @@ async def refresh_counts():
     await sys_cache.set(CacheKeyEnum.TAG_COUNT, tag_count, 0)
 
 
-async def reset_sys_config():
+async def after_write():
     yield
     await refresh_counts()
 
@@ -94,7 +94,11 @@ def lock_database(func: Callable) -> Callable:
 
 
 async def backup_database():
-    await upload_database(CommonConst.DATABASE_BACKUP_KEY)
+    if env.is_dev:
+        return
+    now = datetime.now()
+    await upload_database(key := f'backup/{now:%Y%m%d%H%M%S}.sqlite3')
+    log.info(f'Backup database to {key} success')
 
 
 @lock_database
@@ -115,16 +119,21 @@ async def restore_database():
     if env.is_dev:
         return
     file = Path(backup_path := uuid.uuid4().hex)
-    await download_database(backup_path)
     try:
+        await download_database(backup_path)
         await database_manager.close()
         file.replace(app_config.database.name)
-        await database_manager.init()
-        await refresh_counts()
-    except Exception as e:
-        log.error(e)
+    finally:
         file.unlink(missing_ok=True)
-        sys.exit(1)
+    log.info(f'Database restored from {app_config.database.name}, restarting')
+    await restart_service()
+
+
+async def restart_service():
+    if env.is_dev:
+        return
+    log.info('Restart requested, shutting down gracefully')
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
 database_lock = asyncio.Lock()

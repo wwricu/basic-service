@@ -1,9 +1,9 @@
 import time
 from typing import override
 
-from fastapi import HTTPException, status, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import HTTPException, Request, Response, status
 from fastapi.middleware import Middleware
+from fastapi.responses import JSONResponse
 from loguru import logger as log
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
@@ -29,7 +29,7 @@ class PerformanceMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         b = time.time()
         response = await call_next(request)
-        log.trace(f'{request.method} {request.url.path} {response.status_code} {int((time.time() - b) * 1000)} ms')
+        log.debug(f'{request.method} {request.url.path} {response.status_code} {int((time.time() - b) * 1000)} ms')
         return response
 
 

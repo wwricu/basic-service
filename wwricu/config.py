@@ -51,8 +51,9 @@ class EnvironmentVariable(BaseSettings):
     CF_API_TOKEN: str
 
     ENV: EnvironmentEnum = EnvironmentEnum.DEVELOPMENT
+    VERSION: str = ENV
     BASE_DOMAIN: str = 'wwr.icu'
-    LOG_PATH: str = 'logs'
+    LOG_PATH: str = 'log'
     CONFIG_FILE: str = 'dev.config.json'
 
     @property
@@ -61,24 +62,22 @@ class EnvironmentVariable(BaseSettings):
 
     @property
     def is_dev(self) -> bool:
-        return __debug__ or self.ENV != EnvironmentEnum.PRODUCTION
+        return self.ENV != EnvironmentEnum.PRODUCTION
 
 
 def init_log():
-    logging.Logger.manager.loggerDict.clear()
-    log.remove()
-
     if env.is_dev:
-        log.add(sys.stdout, level=logging.NOTSET, backtrace=False)
         log.warning('APP RUNNING IN DEV')
+        return
 
+    logging.disable()
+    log.remove()
     os.makedirs(env.LOG_PATH, exist_ok=True)
-    log.add(f'{env.LOG_PATH}/audit.log', level=logging.WARNING, rotation='1 MB', retention=10, backtrace=False)
-    log.add(f'{env.LOG_PATH}/server.log', level=logging.DEBUG, rotation='10 MB', retention=10, backtrace=False)
+    log.add(f'{env.LOG_PATH}/audit.log', level=logging.WARNING, rotation='10 MB', retention=10, backtrace=False)
+    log.add(f'{env.LOG_PATH}/server.log', level=logging.INFO, rotation='10 MB', retention=10, backtrace=False)
     log.add(
         f'{env.LOG_PATH}/access.log',
-        level=logging.NOTSET,
-        filter=lambda record: record.get('level').no < logging.DEBUG,
+        filter=lambda record: record['level'].no == logging.DEBUG,
         rotation='20 MB',
         retention=10
     )
@@ -87,10 +86,9 @@ def init_log():
 def init_config() -> Config:
     log.info(f'{sys.version=}')
     config_file = Path(env.CONFIG_FILE)
-    if config_file.exists() and config_file.is_file():
+    if env.is_dev and config_file.is_file():
         log.info(f'Getting config from {config_file.absolute()}')
-        with config_file.open() as f:
-            return Config.model_validate_json(f.read())
+        return Config.model_validate_json(config_file.read_text())
 
     log.info(f'Getting config from Cloudflare KV key={config_file.name}')
     if not env.CF_ACCOUNT_ID or not env.CF_API_TOKEN:
@@ -105,9 +103,9 @@ def init_config() -> Config:
         log.error('Failed to get config from Cloudflare KV')
         raise
 
-    config_file.parent.mkdir(parents=True, exist_ok=True)
-    with config_file.open('wt+') as f:
-        f.write(content)
+    if env.is_dev:
+        config_file.parent.mkdir(parents=True, exist_ok=True)
+        config_file.write_text(content)
     return Config.model_validate_json(content)
 
 

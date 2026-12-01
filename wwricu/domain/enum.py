@@ -20,11 +20,6 @@ class RelationTypeEnum(StrEnum):
     POST_TAG = 'post_tag'
 
 
-class DatabaseActionEnum(StrEnum):
-    BACKUP = 'backup'
-    RESTORE = 'restore'
-
-
 class EnvironmentEnum(StrEnum):
     DEVELOPMENT = 'dev'
     PRODUCTION = 'prod'
@@ -40,14 +35,6 @@ class ConfigKeyEnum(StrEnum):
     PASSWORD = 'password'
 
 
-class ManageReadEnum(StrEnum):
-    ABOUT = 'about'
-    SITE_TITLE = 'site_title'
-    SITE_TAGLINE = 'site_tagline'
-    USERNAME = 'username'
-    TOTP_ENFORCED = 'totp_enforced'
-
-
 class ManageCommandEnum(StrEnum):
     SET_ABOUT = 'set_about'
     SET_SITE_TITLE = 'set_site_title'
@@ -57,17 +44,22 @@ class ManageCommandEnum(StrEnum):
     ENROLL_TOTP = 'enroll_totp'
     CONFIRM_TOTP = 'confirm_totp'
     DISABLE_TOTP = 'disable_totp'
+    REBUILD_SEARCH_INDEX = 'rebuild_search_index'
+    LOGOUT = 'logout'
+    BACKUP = 'backup'
+    RESTORE = 'restore'
+    RESTART = 'restart'
 
 
 class CacheKeyEnum(StrEnum):
     POST_COUNT = 'post_count'
     CATEGORY_COUNT = 'category_count'
     TAG_COUNT = 'tag_count'
-    STARTUP_TIMESTAMP = 'startup_timestamp'
     CONFIG = 'config:{key}'
     POST = 'post:{id}'
     ALL_POSTS = 'all_posts:{page_index}:{page_size}:{category}:{tag_list}'
     ALL_TAGS = 'all_tags:{type}'
+    SESSION_IDS = 'login_sessions'
 
 
 class EntityTypeEnum(StrEnum):

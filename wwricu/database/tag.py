@@ -1,8 +1,9 @@
 from collections import defaultdict
 
-from sqlalchemy import select, update, func, delete, desc, Select
+from sqlalchemy import Select, delete, desc, func, select, update
 
 from wwricu.component.database import get_session
+from wwricu.config import env
 from wwricu.domain.entity import BlogPost, EntityRelation, PostTag
 from wwricu.domain.enum import PostStatusEnum, RelationTypeEnum, TagTypeEnum
 from wwricu.domain.tag import TagQueryDTO
@@ -24,9 +25,6 @@ async def build_criteria(query: TagQueryDTO) -> Select:
 async def find_by_criteria(query: TagQueryDTO) -> list[PostTag]:
     stmt = await build_criteria(query)
     stmt = stmt.order_by(desc(PostTag.create_time))
-    if query.page_size and query.page_size > 0 and query.page_index and query.page_index > 0:
-        query.page_size = min(query.page_size, 100)
-        stmt = stmt.limit(query.page_size).offset((query.page_index - 1) * query.page_size)
     async with get_session() as s:
         return list((await s.scalars(stmt)).all())
 
@@ -39,16 +37,30 @@ async def count(query: TagQueryDTO) -> int:
 
 
 async def refresh_tag_counts():
-    published = select(func.count()).select_from(BlogPost).where(BlogPost.deleted == False,
-                                                                 BlogPost.status == PostStatusEnum.PUBLISHED)
+    published = select(func.count()).select_from(BlogPost).where(
+        BlogPost.deleted == False,
+        BlogPost.status == PostStatusEnum.PUBLISHED
+    )
     tag_count = published.join(EntityRelation, EntityRelation.src_id == BlogPost.id).where(
         EntityRelation.dst_id == PostTag.id,
         EntityRelation.type == RelationTypeEnum.POST_TAG,
         EntityRelation.deleted == False).correlate(PostTag).scalar_subquery()
     category_count = published.where(BlogPost.category_id == PostTag.id).correlate(PostTag).scalar_subquery()
+
+    update_tag = update(PostTag).where(
+        PostTag.type == TagTypeEnum.POST_TAG,
+        PostTag.deleted == False,
+        PostTag.count != tag_count
+    ).values(count=tag_count)
+    update_cat = update(PostTag).where(
+        PostTag.type == TagTypeEnum.POST_CAT,
+        PostTag.deleted == False,
+        PostTag.count != category_count
+    ).values(count=category_count)
+
     async with get_session() as s:
-        await s.execute(update(PostTag).where(PostTag.type == TagTypeEnum.POST_TAG).values(count=tag_count))
-        await s.execute(update(PostTag).where(PostTag.type == TagTypeEnum.POST_CAT).values(count=category_count))
+        await s.execute(update_tag)
+        await s.execute(update_cat)
 
 
 async def find_tags_by_posts(post_list: list[BlogPost]) -> dict[int, list[PostTag]]:
@@ -87,6 +99,8 @@ async def find_ids_by_post_id(post_id: int) -> list[int]:
 
 
 async def delete_unlink_relation():
+    if env.is_dev:
+        return
     post_query = ~select(BlogPost.id).where(BlogPost.id == EntityRelation.src_id).exists()
     tag_query = ~select(PostTag.id).where(PostTag.id == EntityRelation.dst_id).exists()
     stmt = delete(EntityRelation).where(post_query | tag_query)

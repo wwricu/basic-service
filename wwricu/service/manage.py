@@ -9,14 +9,15 @@ import pyotp
 from fastapi import HTTPException, status as http_status
 from pydantic import ValidationError
 
-from wwricu.component.cache import sys_cache
+from wwricu.component.cache import session_cache, sys_cache
 from wwricu.component.database import transaction
 from wwricu.database import conf_db, post_db, tag_db, res_db
 from wwricu.domain.common import LoginRO, TrashBinVO
 from wwricu.domain.constant import HttpErrorDetail
-from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, ManageReadEnum, TagTypeEnum, PostResourceTypeEnum
+from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
+from wwricu.service.common import backup_database, restore_database, restart_service
 
 
 async def set_config(key: ConfigKeyEnum, value: str):
@@ -96,12 +97,19 @@ async def confirm_totp(value: str) -> None:
     await set_config(ConfigKeyEnum.TOTP_ENFORCE, str(int(time.time())))
 
 
+async def rebuild_search_index():
+    for post in await post_db.find_by_criteria(PostQueryDTO(deleted=None, defer=False)):
+        await post_db.sync_search_index(post)
+
+
 async def write(cmd: ManageCommandEnum, value: str):
     return await write_commands[cmd](value)
 
 
-async def read(cmd: ManageReadEnum):
-    return await read_commands[cmd]()
+async def read(key: ConfigKeyEnum) -> str | None:
+    if key not in readable_config:
+        raise HTTPException(status_code=http_status.HTTP_403_FORBIDDEN)
+    return await get_config(key)
 
 
 write_commands: dict[ManageCommandEnum, Callable[[str], Awaitable[str | None]]] = {
@@ -110,16 +118,21 @@ write_commands: dict[ManageCommandEnum, Callable[[str], Awaitable[str | None]]] 
     ManageCommandEnum.SET_SITE_TAGLINE: lambda value: set_config(ConfigKeyEnum.SITE_TAGLINE, value),
     ManageCommandEnum.SET_LOGIN: set_login,
     ManageCommandEnum.RESET_LOGIN: lambda value: delete_config([ConfigKeyEnum.USERNAME, ConfigKeyEnum.PASSWORD]),
+    ManageCommandEnum.LOGOUT: lambda value: session_cache.delete(value),
     ManageCommandEnum.ENROLL_TOTP: enroll_totp,
     ManageCommandEnum.CONFIRM_TOTP: confirm_totp,
-    ManageCommandEnum.DISABLE_TOTP: lambda value: delete_config([ConfigKeyEnum.TOTP_ENFORCE, ConfigKeyEnum.TOTP_SECRET])
+    ManageCommandEnum.DISABLE_TOTP: lambda value: delete_config([ConfigKeyEnum.TOTP_ENFORCE, ConfigKeyEnum.TOTP_SECRET]),
+    ManageCommandEnum.REBUILD_SEARCH_INDEX: lambda value: rebuild_search_index(),
+    ManageCommandEnum.BACKUP: lambda value: backup_database(),
+    ManageCommandEnum.RESTORE: lambda value: restore_database(),
+    ManageCommandEnum.RESTART: lambda value: restart_service()
 }
 
 
-read_commands: dict[ManageReadEnum, Callable[[], Awaitable[str | None]]] = {
-    ManageReadEnum.ABOUT: lambda: get_config(ConfigKeyEnum.ABOUT_CONTENT),
-    ManageReadEnum.SITE_TITLE: lambda: get_config(ConfigKeyEnum.SITE_TITLE),
-    ManageReadEnum.SITE_TAGLINE: lambda: get_config(ConfigKeyEnum.SITE_TAGLINE),
-    ManageReadEnum.USERNAME: lambda: get_config(ConfigKeyEnum.USERNAME),
-    ManageReadEnum.TOTP_ENFORCED: lambda: get_config(ConfigKeyEnum.TOTP_ENFORCE)
+readable_config: set[ConfigKeyEnum] = {
+    ConfigKeyEnum.ABOUT_CONTENT,
+    ConfigKeyEnum.SITE_TITLE,
+    ConfigKeyEnum.SITE_TAGLINE,
+    ConfigKeyEnum.USERNAME,
+    ConfigKeyEnum.TOTP_ENFORCE
 }

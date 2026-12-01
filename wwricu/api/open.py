@@ -1,15 +1,15 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
-from wwricu.component.cache import sys_cache, query_cache, post_cache
+from wwricu.component.cache import post_cache, query_cache, sys_cache
 from wwricu.database import post_db, tag_db
-from wwricu.domain.common import SiteVO, PageVO
+from wwricu.domain.common import PageVO, SiteVO
 from wwricu.domain.constant import HttpErrorDetail
 from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, TagTypeEnum
 from wwricu.domain.post import PostDetailVO, PostPreviewVO, PostRequestRO, PostSearchVO
-from wwricu.domain.tag import TagVO, TagQueryDTO
+from wwricu.domain.tag import TagQueryDTO, TagVO
 from wwricu.service import manage_service, post_service
 
-open_api = APIRouter(prefix='/open',  tags=['Open API'])
+open_api = APIRouter(prefix='/open')
 
 
 @open_api.post('/post/all', response_model=PageVO[PostPreviewVO])
@@ -62,6 +62,5 @@ async def open_get_about_api() -> SiteVO:
         content=await manage_service.get_config(ConfigKeyEnum.ABOUT_CONTENT) or '',
         post_count=await sys_cache.get(CacheKeyEnum.POST_COUNT) or 0,
         category_count=await sys_cache.get(CacheKeyEnum.CATEGORY_COUNT) or 0,
-        tag_count=await sys_cache.get(CacheKeyEnum.TAG_COUNT) or 0,
-        startup_timestamp=await sys_cache.get(CacheKeyEnum.STARTUP_TIMESTAMP)
+        tag_count=await sys_cache.get(CacheKeyEnum.TAG_COUNT) or 0
     )
