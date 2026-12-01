@@ -14,6 +14,7 @@ class CommonConst(StrEnum):
     COOKIE_SIGN = 'sign'
     HTML_PARSER = 'html.parser'
     TOKEN_SEPARATOR = '\x01'
+    IMAGE_API_PATH = '/image'
 
 
 class TimeConst(IntEnum):

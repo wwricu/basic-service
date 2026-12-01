@@ -1,5 +1,6 @@
 import uuid
 
+from botocore.exceptions import ClientError
 from bs4 import BeautifulSoup
 from fastapi import HTTPException, UploadFile
 from fastapi import status as http_status
@@ -9,7 +10,7 @@ from wwricu.component.cache import post_status_cache
 from wwricu.component.database import transaction
 from wwricu.component.storage import storage
 from wwricu.component.tokenize import build_match, extract_text, highlight
-from wwricu.config import app_config
+from wwricu.config import app_config, env
 from wwricu.database import common_db, post_db, res_db, tag_db
 from wwricu.domain.common import FileUploadVO, PageVO, TrashBinRO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
@@ -90,15 +91,11 @@ async def update(new_post: PostUpdateRO) -> PostDetailVO:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
 
     resources = await res_db.find_by_post_id(post.id)
-    bef_keys = {res.key for res in resources if res.id != new_post.cover_id}
-    aft_keys = set()
     soup = BeautifulSoup(new_post.content, CommonConst.HTML_PARSER)
-    for img in soup.find_all('img'):
-        src = img.get('src')
-        if isinstance(src, str) and (key := storage.get_key_from_url(src)):
-            aft_keys.add(key)
+    srcs = {src for img in soup.find_all('img') if isinstance(src := img.get('src'), str)}
+    delete_keys = [res.key for res in resources if res.id != new_post.cover_id and image_url(res.key) not in srcs]
 
-    if delete_keys := list(bef_keys - aft_keys):
+    if delete_keys:
         await res_db.delete_by_keys(delete_keys)
         log.info(f'delete resource {delete_keys}')
 
@@ -165,6 +162,10 @@ async def batch_get_category(post_list: list[BlogPost]) -> dict[int, PostTag]:
     return {post.id: tag for post in post_list if (tag := category_dict.get(post.category_id or 0))}
 
 
+def image_url(key: str) -> str:
+    return f'https://{env.resource_domain}{CommonConst.IMAGE_API_PATH}/{key}'
+
+
 async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTypeEnum) -> FileUploadVO:
     if (post := await post_db.find_by_id(post_id)) is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
@@ -172,7 +173,8 @@ async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTyp
         raise HTTPException(http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
     key = f'post/{post_id}/{uuid.uuid4().hex}'
-    url = await storage.put(key, await file.read())
+    await storage.put(key, await file.read())
+    url = image_url(key)
     resource = PostResource(name=file.filename, key=key, type=file_type, post_id=post.id, url=url)
     await common_db.insert(resource)
     log.info(f'upload file {file.filename} to {post_id=} {file.size=} {url=}')
@@ -191,15 +193,13 @@ async def process_trash(trash_bin: TrashBinRO):
 
 
 async def process_resource_trash(trash_bin: TrashBinRO):
-    if trash_bin.delete is False:
+    if not trash_bin.delete:
         raise HTTPException(status_code=http_status.HTTP_403_FORBIDDEN)
 
-    resource = await res_db.find_by_id(trash_bin.id, deleted=True)
-    await common_db.hard_delete(PostResource, trash_bin.id)
-
-    if resource:
+    if resource := await res_db.find_by_id(trash_bin.id, deleted=True):
         await storage.delete(resource.key)
         log.info(f'delete resource {resource.key}')
+        await common_db.hard_delete(PostResource, trash_bin.id)
 
 
 async def get_status(post_id: int) -> PostStatusEnum:
@@ -219,3 +219,25 @@ async def search(keyword: str) -> list[PostSearchVO]:
         PostSearchVO(**detail.model_dump(), snippet=highlight(extract_text(post.content), keyword))
         for post, detail in zip(posts, details)
     ]
+
+
+async def scan_orphan_images():
+    if env.is_dev:
+        return
+    backup_time = max((time for _, time in await storage.list_objects('backup/')), default=None)
+    if backup_time is None:
+        log.warning('skip orphan image scan: no backup found')
+        return
+    known_keys = await res_db.find_all_keys()
+    # objects newer than the latest backup may belong to rows a restore just removed
+    orphans = [
+        (key, time) for key, time in await storage.list_objects('post/')
+        if key not in known_keys and time < backup_time
+    ]
+    for key, _ in orphans:
+        try:
+            await storage.delete(key)
+        except (ClientError, HTTPException) as e:
+            log.warning(f'delete orphan image {key} failed: {e}')
+        else:
+            log.info(f'delete orphan image {key}')

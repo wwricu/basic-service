@@ -38,10 +38,16 @@ class SecurityConfig(BaseModel):
     secret_key: str
 
 
+class FileDropConfig(BaseModel):
+    max_file_size: int = 3 * 1024 ** 3
+    max_expire_days: int = 30
+
+
 class Config(BaseSettings):
     max_upload_size: int = 10 * 1024 * 1024
 
     storage: StorageConfig
+    file_drop: FileDropConfig = FileDropConfig()
     database: DatabaseConfig
     security: SecurityConfig
 

@@ -4,11 +4,12 @@ from loguru import logger as log
 
 from wwricu.component.cache import session_cache
 from wwricu.domain.common import LoginRO, LoginVO, SessionVO
+from wwricu.domain.constant import CommonConst
 from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum
 from wwricu.service import common_service, post_service, security_service
 
 common_api = APIRouter()
-image_api = APIRouter()
+image_api = APIRouter(prefix=CommonConst.IMAGE_API_PATH)
 
 
 @common_api.post('/login', response_model=LoginVO)
@@ -30,7 +31,7 @@ async def info_api() -> list[SessionVO]:
     ]
 
 
-@image_api.get('/image/post/{post_id}/{key}')
+@image_api.get('/post/{post_id}/{key}')
 async def post_image_api(post_id: int, key: str, is_admin: bool = Depends(security_service.is_admin)):
     if (private := await post_service.get_status(post_id) != PostStatusEnum.PUBLISHED) and not is_admin:
         log.warning(f'{post_id=} {key=}')

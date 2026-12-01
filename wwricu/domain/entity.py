@@ -65,6 +65,15 @@ class SysConfig(Base):
     value: Mapped[str | None] = mapped_column(TEXT, nullable=True)
 
 
+class FileShare(Base):
+    __tablename__ = 'wwr_file_share'
+    key: Mapped[str] = mapped_column(String, unique=True)
+    filename: Mapped[str] = mapped_column(String)
+    size: Mapped[int] = mapped_column(Integer)
+    expire_time: Mapped[datetime] = mapped_column(DateTime)
+    downloads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class BlogPostSearch(AbstractBase):
     __tablename__ = 'wwr_blog_post_search'
 

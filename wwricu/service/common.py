@@ -19,6 +19,7 @@ from wwricu.component.cache import LocalCache, image_cache, sys_cache
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
 from wwricu.database import post_db, tag_db
+from wwricu.service.post import scan_orphan_images
 from wwricu.domain.constant import TimeConst
 from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, TagTypeEnum
 from wwricu.domain.post import PostQueryDTO
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
 
         scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
         scheduler.add_job(backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
+        scheduler.add_job(scan_orphan_images, trigger=CronTrigger(day=1, hour=18))
         scheduler.start()
 
         await refresh_counts()
@@ -70,7 +72,7 @@ async def after_write():
 async def get_image_url(key: str) -> str:
     if url := await image_cache.get(key):
         return url
-    url = storage.generate_presigned_url(key, expires=2 * TimeConst.ONE_HOUR_SECONDS)
+    url = storage.generate_get_url(key, expires=2 * TimeConst.ONE_HOUR_SECONDS)
     await image_cache.set(key, url, second=TimeConst.ONE_HOUR_SECONDS)
     return url
 
