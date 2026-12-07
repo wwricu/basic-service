@@ -17,6 +17,13 @@ class CommonConst(StrEnum):
     IMAGE_API_PATH = '/image'
 
 
+class ObjectPrefix(StrEnum):
+    POST = 'post'
+    FILE = 'files'
+    TRASH = 'trash'
+    BACKUP = 'backup'
+
+
 class TimeConst(IntEnum):
     ONE_MIN_SECONDS = 60
     ONE_HOUR_SECONDS = 60 * ONE_MIN_SECONDS

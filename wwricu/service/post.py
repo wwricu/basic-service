@@ -1,6 +1,5 @@
 import uuid
 
-from botocore.exceptions import ClientError
 from bs4 import BeautifulSoup
 from fastapi import HTTPException, UploadFile
 from fastapi import status as http_status
@@ -13,7 +12,7 @@ from wwricu.component.tokenize import build_match, extract_text, highlight
 from wwricu.config import app_config, env
 from wwricu.database import common_db, post_db, res_db, tag_db
 from wwricu.domain.common import FileUploadVO, PageVO, TrashBinRO
-from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
+from wwricu.domain.constant import CommonConst, HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import BlogPost, EntityRelation, PostResource, PostTag
 from wwricu.domain.enum import CacheKeyEnum, PostResourceTypeEnum, PostStatusEnum, RelationTypeEnum, TagTypeEnum
 from wwricu.domain.post import PostDetailVO, PostPreviewVO, PostQueryDTO, PostRequestRO, PostResourceVO, PostSearchVO, PostUpdateRO
@@ -172,7 +171,7 @@ async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTyp
     if file.size is None or file.size > app_config.max_upload_size:
         raise HTTPException(http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
-    key = f'post/{post_id}/{uuid.uuid4().hex}'
+    key = f'{ObjectPrefix.POST}/{post_id}/{uuid.uuid4().hex}'
     await storage.put(key, await file.read())
     url = image_url(key)
     resource = PostResource(name=file.filename, key=key, type=file_type, post_id=post.id, url=url)
@@ -221,23 +220,11 @@ async def search(keyword: str) -> list[PostSearchVO]:
     ]
 
 
-async def scan_orphan_images():
+async def delete_orphan_images():
     if env.is_dev:
         return
-    backup_time = max((time for _, time in await storage.list_objects('backup/')), default=None)
-    if backup_time is None:
-        log.warning('skip orphan image scan: no backup found')
-        return
     known_keys = await res_db.find_all_keys()
-    # objects newer than the latest backup may belong to rows a restore just removed
-    orphans = [
-        (key, time) for key, time in await storage.list_objects('post/')
-        if key not in known_keys and time < backup_time
-    ]
-    for key, _ in orphans:
-        try:
-            await storage.delete(key)
-        except (ClientError, HTTPException) as e:
-            log.warning(f'delete orphan image {key} failed: {e}')
-        else:
-            log.info(f'delete orphan image {key}')
+    orphans = [obj.Key for obj in await storage.all(f'{ObjectPrefix.POST}/') if obj.Key not in known_keys]
+    for key in orphans:
+        await storage.delete(key)
+        log.info(f'delete orphan image {key}')

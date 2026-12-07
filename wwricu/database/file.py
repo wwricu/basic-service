@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select, update
 
@@ -21,19 +21,22 @@ async def list_active(now: datetime) -> list[FileShare]:
 
 
 async def consume(key: str, now: datetime) -> FileShare | None:
-    stmt = (
-        update(FileShare)
-        .where(FileShare.key == key, FileShare.expire_time > now)
-        .where(FileShare.downloads.is_(None) | (FileShare.downloads > 0))
-        .values(downloads=FileShare.downloads - 1)
-        .returning(FileShare)
-    )
+    stmt = update(FileShare).where(
+        FileShare.key == key).where(
+        FileShare.expire_time > now).where(
+        (FileShare.downloads == None) | (FileShare.downloads > 0)).values(
+        downloads=FileShare.downloads - 1).returning(
+        FileShare)
     async with get_session() as s:
         return (await s.execute(stmt)).scalars().first()
 
 
-async def delete_expired(now: datetime):
-    stmt = delete(FileShare).where(FileShare.expire_time <= now)
+async def delete_dead():
+    # dead links stay visible for 7 days past expiry or running out of downloads
+    before = datetime.now() - timedelta(days=7)
+    stmt = delete(FileShare).where(
+        (FileShare.expire_time <= before) | ((FileShare.downloads == 0) & (FileShare.update_time <= before))
+    )
     async with get_session() as s:
         await s.execute(stmt)
 

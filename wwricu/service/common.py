@@ -18,9 +18,9 @@ from wwricu.component import database as database_manager
 from wwricu.component.cache import LocalCache, image_cache, sys_cache
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
-from wwricu.database import post_db, tag_db
-from wwricu.service.post import scan_orphan_images
-from wwricu.domain.constant import TimeConst
+from wwricu.database import file_db, post_db, tag_db
+from wwricu.service.post import delete_orphan_images
+from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, TagTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
@@ -37,7 +37,8 @@ async def lifespan(app: FastAPI):
 
         scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
         scheduler.add_job(backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
-        scheduler.add_job(scan_orphan_images, trigger=CronTrigger(day=1, hour=18))
+        scheduler.add_job(file_db.delete_dead, trigger=CronTrigger(hour=21))
+        scheduler.add_job(delete_orphan_images, trigger=CronTrigger(day=1, hour=22))
         scheduler.start()
 
         await refresh_counts()
@@ -99,7 +100,7 @@ async def backup_database():
     if env.is_dev:
         return
     now = datetime.now()
-    await upload_database(key := f'backup/{now:%Y%m%d%H%M%S}.sqlite3')
+    await upload_database(key := f'{ObjectPrefix.BACKUP}/{now:%Y%m%d%H%M%S}.sqlite3')
     log.info(f'Backup database to {key} success')
 
 

@@ -4,7 +4,7 @@ from loguru import logger as log
 
 from wwricu.component.cache import session_cache
 from wwricu.domain.common import LoginRO, LoginVO, SessionVO
-from wwricu.domain.constant import CommonConst
+from wwricu.domain.constant import CommonConst, ObjectPrefix
 from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum
 from wwricu.service import common_service, post_service, security_service
 
@@ -31,14 +31,14 @@ async def info_api() -> list[SessionVO]:
     ]
 
 
-@image_api.get('/post/{post_id}/{key}')
+@image_api.get(f'/{ObjectPrefix.POST}/{{post_id}}/{{key}}')
 async def post_image_api(post_id: int, key: str, is_admin: bool = Depends(security_service.is_admin)):
     if (private := await post_service.get_status(post_id) != PostStatusEnum.PUBLISHED) and not is_admin:
         log.warning(f'{post_id=} {key=}')
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
     return RedirectResponse(
-        url=await common_service.get_image_url(f'post/{post_id}/{key}'),
+        url=await common_service.get_image_url(f'{ObjectPrefix.POST}/{post_id}/{key}'),
         status_code=status.HTTP_302_FOUND,
         headers={'Cache-Control': 'private,no-store' if private else 'public,max-age=1800,s-maxage=1200,must-revalidate'}
     )

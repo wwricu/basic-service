@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime
 from urllib.parse import quote
 
 import boto3
@@ -7,7 +6,8 @@ from mypy_boto3_s3 import S3Client
 from mypy_boto3_s3.type_defs import CopySourceTypeDef, GetObjectRequestTypeDef, PutObjectRequestTypeDef
 
 from wwricu.config import StorageConfig, app_config, env
-from wwricu.domain.third import AWSS3Response, CloudflareConst
+from wwricu.domain.constant import ObjectPrefix
+from wwricu.domain.third import AWSS3ListResponse, AWSS3Object, AWSS3Response, CloudflareConst
 
 
 class R2Storage:
@@ -39,14 +39,11 @@ class R2Storage:
 
         await asyncio.to_thread(upload)
 
-    async def list_objects(self, prefix: str) -> list[tuple[str, datetime]]:
-        def fetch() -> list[tuple[str, datetime]]:
-            paginator = self.s3_client.get_paginator('list_objects_v2')
-            return [
-                (obj['Key'], obj['LastModified'])
-                for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix)
-                for obj in page.get('Contents', [])
-            ]
+    async def all(self, prefix: str) -> list[AWSS3Object]:
+        def fetch() -> list[AWSS3Object]:
+            paginator = self.s3_client.get_paginator(CloudflareConst.LIST_OBJECTS_V2)
+            pages = paginator.paginate(Bucket=self.bucket, Prefix=prefix)
+            return [obj for page in pages for obj in AWSS3ListResponse.model_validate(page).Contents]
 
         return await asyncio.to_thread(fetch)
 
@@ -56,7 +53,7 @@ class R2Storage:
                 self.s3_client.copy_object(
                     Bucket=self.bucket,
                     CopySource=CopySourceTypeDef(Bucket=self.bucket, Key=key),
-                    Key=f'trash/{key}'
+                    Key=f'{ObjectPrefix.TRASH}/{key}'
                 )
             except self.s3_client.exceptions.NoSuchKey:
                 return
@@ -81,14 +78,12 @@ class R2Storage:
             ExpiresIn=expires
         )
 
-    def generate_put_url(self, key: str, content_type: str, content_length: int, expires: int) -> str:
+    def generate_put_url(self, key: str, expires: int) -> str:
         return self.s3_client.generate_presigned_url(
             CloudflareConst.PUT_OBJECT,
             Params=PutObjectRequestTypeDef(
                 Bucket=self.bucket,
-                Key=key,
-                ContentType=content_type,
-                ContentLength=content_length
+                Key=key
             ),
             ExpiresIn=expires
         )
