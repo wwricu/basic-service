@@ -18,7 +18,7 @@ async def create_share(request: FileUploadRO) -> FileShareCreateVO:
         key=key,
         filename=request.filename,
         size=request.size,
-        expire_time=datetime.now() + timedelta(days=request.expire_days),
+        expire_time=(datetime.now() + timedelta(days=request.expire_days)).replace(microsecond=0),
         downloads=request.max_downloads
     )
     await common_db.insert(file)
