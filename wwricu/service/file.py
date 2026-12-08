@@ -47,7 +47,7 @@ async def list_shares() -> list[FileInfoVO]:
 
 
 async def delete_share(key: str):
-    if await file_db.find(key) is None:
+    if (file := await file_db.find(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await storage.hard_delete(f'{ObjectPrefix.FILE}/{key}')
-    await file_db.remove(key)
+    await common_db.hard_delete(FileShare, file.id)

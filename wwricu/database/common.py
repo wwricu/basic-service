@@ -24,12 +24,12 @@ async def insert_all(entities: Sequence[Base]) -> list[Base]:
 
 
 async def hard_delete(table: type[Base], primary_id: int):
-    stmt = delete(table).where(table.id == primary_id).where(table.deleted == True)
+    stmt = delete(table).where(table.id == primary_id)
     async with get_session() as s:
         await s.execute(stmt)
 
 
 async def recover(table: type[Base], primary_id: int):
-    stmt = update(table).where(table.id == primary_id).where(table.deleted == True).values(deleted=False)
+    stmt = update(table).where(table.id == primary_id).values(deleted=False)
     async with get_session() as s:
         await s.execute(stmt)

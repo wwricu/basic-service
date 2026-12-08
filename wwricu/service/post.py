@@ -182,6 +182,8 @@ async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTyp
 
 @transaction
 async def process_trash(trash_bin: TrashBinRO):
+    if not await post_db.find_by_criteria(PostQueryDTO(post_ids=[trash_bin.id], deleted=True)):
+        raise HTTPException(http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
     if trash_bin.delete:
         resources = await res_db.find_by_post_id(trash_bin.id)
         await res_db.delete_by_keys([res.key for res in resources])

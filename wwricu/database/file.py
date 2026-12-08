@@ -39,9 +39,3 @@ async def delete_dead():
     )
     async with get_session() as s:
         await s.execute(stmt)
-
-
-async def remove(key: str):
-    stmt = delete(FileShare).where(FileShare.key == key)
-    async with get_session() as s:
-        await s.execute(stmt)

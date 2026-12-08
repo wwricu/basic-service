@@ -31,6 +31,8 @@ async def update(tag_update: TagRO) -> TagVO:
 
 
 async def process_trash(trash_bin: TrashBinRO):
+    if not await tag_db.find_by_criteria(TagQueryDTO(tag_ids=[trash_bin.id], deleted=True)):
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=f'{trash_bin.type} not found')
     if trash_bin.delete:
         await common_db.hard_delete(PostTag, trash_bin.id)
     else:
