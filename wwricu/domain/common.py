@@ -2,7 +2,7 @@ import time
 from datetime import datetime
 
 from pydantic import BaseModel as PydanticBaseModel
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field
 
 from wwricu.domain.enum import EntityTypeEnum
 
@@ -12,21 +12,9 @@ class BaseModel(PydanticBaseModel):
 
 
 class LoginRO(BaseModel):
-    username: str = ''
-    password: str = ''
+    username: str = Field(min_length=3, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
+    password: str = Field(min_length=8, pattern='[^a-zA-Z0-9]')
     totp: str | None = None
-
-
-class SetLoginRO(LoginRO):
-    username: str = Field(min_length=4, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
-    password: str = Field(min_length=8)
-
-    @field_validator('password')
-    @classmethod
-    def reject_alnum_password(cls, value: str) -> str:
-        if value.isalnum():
-            raise ValueError('password must contain a non-alphanumeric character')
-        return value
 
 
 class PageVO[T](BaseModel):
