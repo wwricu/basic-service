@@ -1,6 +1,9 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import RedirectResponse
 
+from wwricu.database import file_db
 from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
 from wwricu.service import file_service, security_service
 
@@ -20,7 +23,7 @@ async def file_info_api(key: str) -> FileInfoVO:
 
 @file_admin_api.get('/list', response_model=list[FileInfoVO])
 async def file_list_api() -> list[FileInfoVO]:
-    return await file_service.list_shares()
+    return [FileInfoVO.model_validate(row) for row in await file_db.list_active(datetime.now())]
 
 
 # registered after /list so the literal path keeps precedence over /{key}

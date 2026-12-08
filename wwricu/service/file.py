@@ -42,10 +42,6 @@ async def download(key: str, admin: bool = Depends(security_service.is_admin)) -
     return storage.generate_get_url(f'{ObjectPrefix.FILE}/{key}', expires=2 * TimeConst.ONE_HOUR_SECONDS, filename=file.filename)
 
 
-async def list_shares() -> list[FileInfoVO]:
-    return [FileInfoVO.model_validate(row) for row in await file_db.list_active(datetime.now())]
-
-
 async def delete_share(key: str):
     if (file := await file_db.find(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
