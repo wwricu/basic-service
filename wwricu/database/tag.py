@@ -10,11 +10,9 @@ from wwricu.domain.tag import TagQueryDTO
 
 
 async def build_criteria(query: TagQueryDTO) -> Select:
-    stmt = select(PostTag)
+    stmt = select(PostTag).where(PostTag.deleted == query.deleted)
     if query.type is not None:
         stmt = stmt.where(PostTag.type == query.type)
-    if query.deleted is not None:
-        stmt = stmt.where(PostTag.deleted == query.deleted)
     if query.tag_ids is not None:
         stmt = stmt.where(PostTag.id.in_(query.tag_ids))
     if query.name is not None:
