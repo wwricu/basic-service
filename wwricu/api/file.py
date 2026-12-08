@@ -23,14 +23,10 @@ async def file_list_api() -> list[FileInfoVO]:
     return await file_service.list_shares()
 
 
-@file_api.get('/{key}')
-async def file_link_api(url: str = Depends(file_service.download)) -> RedirectResponse:
-    return RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
-
-
 # registered after /list so the literal path keeps precedence over /{key}
+@file_api.get('/{key}')
 @file_admin_api.get('/{key}')
-async def file_admin_link_api(url: str = Depends(file_service.download)) -> RedirectResponse:
+async def file_link_api(url: str = Depends(file_service.download)) -> RedirectResponse:
     return RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
 
 
