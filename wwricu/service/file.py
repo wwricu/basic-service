@@ -6,7 +6,6 @@ from loguru import logger as log
 
 import wwricu.service.security as security_service
 from wwricu.component.storage import storage
-from wwricu.config import app_config
 from wwricu.database import common_db, file_db
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import FileShare
@@ -14,13 +13,6 @@ from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
 
 
 async def create_share(request: FileUploadRO) -> FileShareCreateVO:
-    if request.size <= 0 or request.size > app_config.file_drop.max_file_size:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invalid file size')
-    if not 1 <= request.expire_days <= app_config.file_drop.max_expire_days:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invalid expire days')
-    if request.max_downloads is not None and request.max_downloads < 1:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invalid max downloads')
-
     key = secrets.token_urlsafe(9)
     file = FileShare(
         key=key,

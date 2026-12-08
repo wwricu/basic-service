@@ -1,13 +1,16 @@
 from datetime import datetime
 
+from pydantic import Field
+
+from wwricu.config import app_config
 from wwricu.domain.common import BaseModel
 
 
 class FileUploadRO(BaseModel):
     filename: str
-    size: int
-    expire_days: int = 7
-    max_downloads: int | None = None
+    size: int = Field(gt=0, le=app_config.file_drop.max_file_size)
+    expire_days: int = Field(default=7, ge=1, le=app_config.file_drop.max_expire_days)
+    max_downloads: int | None = Field(default=None, ge=1)
 
 
 class FileShareCreateVO(BaseModel):
