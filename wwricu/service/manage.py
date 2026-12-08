@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import re
 import time
 from collections.abc import Awaitable, Callable
 
@@ -12,7 +11,7 @@ from pydantic import ValidationError
 from wwricu.component.cache import session_cache, sys_cache
 from wwricu.component.database import transaction
 from wwricu.database import conf_db, post_db, tag_db, res_db
-from wwricu.domain.common import LoginRO, TrashBinVO
+from wwricu.domain.common import SetLoginRO, TrashBinVO
 from wwricu.domain.constant import HttpErrorDetail
 from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
 from wwricu.domain.post import PostQueryDTO
@@ -71,13 +70,9 @@ async def list_trash() -> list[TrashBinVO]:
 @transaction
 async def set_login(value: str) -> None:
     try:
-        login = LoginRO.model_validate_json(value)
-    except ValidationError:
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST)
-    if len(login.username) < 4 or not re.match('^[a-zA-Z][a-zA-Z0-9_]*$', login.username):
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail='Invalid username')
-    if len(login.password) < 8 or login.password.isalnum():
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail='Invalid password')
+        login = SetLoginRO.model_validate_json(value)
+    except ValidationError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=e.errors()[0]['msg'])
     credential = await asyncio.to_thread(bcrypt.hashpw, login.password.encode(), bcrypt.gensalt())
     await set_config(ConfigKeyEnum.USERNAME, login.username)
     await set_config(ConfigKeyEnum.PASSWORD, base64.b64encode(credential).decode())
