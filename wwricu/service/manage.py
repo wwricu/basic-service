@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 import bcrypt
 import pyotp
 from fastapi import HTTPException, status as http_status
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
 from wwricu.component.cache import session_cache, sys_cache
@@ -72,7 +73,7 @@ async def set_login(value: str) -> None:
     try:
         login = LoginRO.model_validate_json(value)
     except ValidationError as e:
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=e.errors()[0]['msg'])
+        raise RequestValidationError(e.errors())
     credential = await asyncio.to_thread(bcrypt.hashpw, login.password.encode(), bcrypt.gensalt())
     await set_config(ConfigKeyEnum.USERNAME, login.username)
     await set_config(ConfigKeyEnum.PASSWORD, base64.b64encode(credential).decode())
