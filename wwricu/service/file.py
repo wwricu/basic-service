@@ -13,7 +13,7 @@ from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
 
 
 async def create(request: FileUploadRO) -> FileShareCreateVO:
-    key = secrets.token_urlsafe(9)
+    key = secrets.token_hex(4)
     file = FileShare(
         key=key,
         filename=request.filename,
