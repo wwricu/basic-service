@@ -13,7 +13,7 @@ file_admin_api = APIRouter(prefix='/file', dependencies=[Depends(security_servic
 
 @file_api.post('/upload', response_model=FileShareCreateVO, dependencies=[Depends(security_service.require_admin)])
 async def file_upload_api(request: FileUploadRO) -> FileShareCreateVO:
-    return await file_service.create_share(request)
+    return await file_service.create(request)
 
 
 @file_api.get('/info/{key}', response_model=FileInfoVO)
@@ -35,4 +35,4 @@ async def file_link_api(url: str = Depends(file_service.download)) -> RedirectRe
 
 @file_admin_api.delete('/{key}', response_model=None)
 async def file_delete_api(key: str):
-    await file_service.delete_share(key)
+    await file_service.delete(key)

@@ -12,7 +12,7 @@ from wwricu.domain.entity import FileShare
 from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
 
 
-async def create_share(request: FileUploadRO) -> FileShareCreateVO:
+async def create(request: FileUploadRO) -> FileShareCreateVO:
     key = secrets.token_urlsafe(9)
     file = FileShare(
         key=key,
@@ -42,7 +42,7 @@ async def download(key: str, admin: bool = Depends(security_service.is_admin)) -
     return storage.generate_get_url(f'{ObjectPrefix.FILE}/{key}', expires=2 * TimeConst.ONE_HOUR_SECONDS, filename=file.filename)
 
 
-async def delete_share(key: str):
+async def delete(key: str):
     if (file := await file_db.find(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await storage.hard_delete(f'{ObjectPrefix.FILE}/{key}')
