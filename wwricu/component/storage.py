@@ -34,10 +34,7 @@ class R2Storage:
         return await asyncio.to_thread(fetch)
 
     async def put(self, key: str, data: bytes):
-        def upload():
-            self.s3_client.put_object(Bucket=self.bucket, Key=key, Body=data)
-
-        await asyncio.to_thread(upload)
+        await asyncio.to_thread(self.s3_client.put_object, Bucket=self.bucket, Key=key, Body=data)
 
     async def all(self, prefix: str) -> list[AWSS3Object]:
         def fetch() -> list[AWSS3Object]:
@@ -62,10 +59,7 @@ class R2Storage:
         await asyncio.to_thread(remove)
 
     async def hard_delete(self, key: str):
-        def remove():
-            self.s3_client.delete_object(Bucket=self.bucket, Key=key)
-
-        await asyncio.to_thread(remove)
+        await asyncio.to_thread(self.s3_client.delete_object, Bucket=self.bucket, Key=key)
 
     def generate_get_url(self, key: str, expires: int, filename: str | None = None) -> str:
         return self.s3_client.generate_presigned_url(
@@ -78,12 +72,13 @@ class R2Storage:
             ExpiresIn=expires
         )
 
-    def generate_put_url(self, key: str, expires: int) -> str:
+    def generate_put_url(self, key: str, content_length: int, expires: int) -> str:
         return self.s3_client.generate_presigned_url(
             CloudflareConst.PUT_OBJECT,
             Params=PutObjectRequestTypeDef(
                 Bucket=self.bucket,
-                Key=key
+                Key=key,
+                ContentLength=content_length
             ),
             ExpiresIn=expires
         )

@@ -1,42 +1,20 @@
-import asyncio
-import base64
-import re
 import time
 from collections.abc import Awaitable, Callable
 
-import bcrypt
 import pyotp
 from fastapi import HTTPException, status as http_status
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
-from wwricu.component.cache import session_cache, sys_cache
+from wwricu.component.cache import session_cache
 from wwricu.component.database import transaction
-from wwricu.database import conf_db, post_db, tag_db, res_db
+from wwricu.database import post_db, tag_db, res_db
 from wwricu.domain.common import LoginRO, TrashBinVO
 from wwricu.domain.constant import HttpErrorDetail
-from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
+from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
-from wwricu.service.common import backup_database, restore_database, restart_service
-
-
-async def set_config(key: ConfigKeyEnum, value: str):
-    await conf_db.upsert(key, value)
-    await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
-
-
-async def delete_config(keys: list[ConfigKeyEnum]):
-    await conf_db.remove(keys)
-    for key in keys:
-        await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
-
-
-async def get_config(key: ConfigKeyEnum) -> str | None:
-    if (value := await sys_cache.get(CacheKeyEnum.CONFIG.format(key=key))) is not None:
-        return value
-    if (value := await conf_db.get(key)) is not None:
-        await sys_cache.set(CacheKeyEnum.CONFIG.format(key=key), value)
-    return value
+from wwricu.service.common import backup_database, delete_config, get_config, hash_password, restore_database, restart_service, set_config
 
 
 async def list_trash() -> list[TrashBinVO]:
@@ -72,15 +50,10 @@ async def list_trash() -> list[TrashBinVO]:
 async def set_login(value: str) -> None:
     try:
         login = LoginRO.model_validate_json(value)
-    except ValidationError:
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST)
-    if len(login.username) < 4 or not re.match('^[a-zA-Z][a-zA-Z0-9_]*$', login.username):
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail='Invalid username')
-    if len(login.password) < 8 or login.password.isalnum():
-        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail='Invalid password')
-    credential = await asyncio.to_thread(bcrypt.hashpw, login.password.encode(), bcrypt.gensalt())
+    except ValidationError as e:
+        raise RequestValidationError(e.errors())
     await set_config(ConfigKeyEnum.USERNAME, login.username)
-    await set_config(ConfigKeyEnum.PASSWORD, base64.b64encode(credential).decode())
+    await set_config(ConfigKeyEnum.PASSWORD, await hash_password(login.password))
 
 
 async def enroll_totp(_: str) -> str:

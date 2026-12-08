@@ -1,9 +1,8 @@
 from fastapi import APIRouter, Body, Depends
 
-from wwricu.component.cache import query_cache
 from wwricu.domain.common import TrashBinRO, TrashBinVO
 from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum
-from wwricu.service import common_service, manage_service, post_service, security_service, tag_service
+from wwricu.service import manage_service, post_service, security_service, tag_service
 
 manage_api = APIRouter(prefix='/manage', dependencies=[Depends(security_service.require_admin)])
 
@@ -13,7 +12,7 @@ async def trash_get_all_api() -> list[TrashBinVO]:
     return await manage_service.list_trash()
 
 
-@manage_api.post('/trash/edit', dependencies=[Depends(common_service.after_write)], response_model=None)
+@manage_api.post('/trash/edit', dependencies=[Depends(post_service.refresh_after_change)], response_model=None)
 async def trash_edit_api(trash_bin: TrashBinRO):
     if trash_bin.type in (EntityTypeEnum.POST_IMAGE, EntityTypeEnum.POST_COVER):
         await post_service.process_resource_trash(trash_bin)
@@ -22,7 +21,6 @@ async def trash_edit_api(trash_bin: TrashBinRO):
         await post_service.process_trash(trash_bin)
     else:
         await tag_service.process_trash(trash_bin)
-    await query_cache.delete_all()
 
 
 @manage_api.post('/command', response_model=str | None)

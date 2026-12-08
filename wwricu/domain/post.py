@@ -2,14 +2,9 @@ from datetime import datetime
 
 from pydantic import Field
 
-from wwricu.domain.common import BaseModel
+from wwricu.domain.common import BaseModel, PageRequestRO, UploadTicketVO
 from wwricu.domain.enum import PostResourceTypeEnum, PostStatusEnum
 from wwricu.domain.tag import TagVO
-
-
-class PageRequestRO(BaseModel):
-    page_index: int = Field(ge=1)
-    page_size: int = Field(ge=1, le=100)
 
 
 class PostRequestRO(PageRequestRO):
@@ -28,6 +23,20 @@ class PostUpdateRO(BaseModel):
     content: str
     tag_id_list: list[int]
     category_id: int | None = None
+
+
+class PostUploadRO(BaseModel):
+    post_id: int
+    filename: str
+    size: int = Field(gt=0, le=10 * 1024 * 1024)
+    file_type: PostResourceTypeEnum
+
+
+class PostFileUploadVO(UploadTicketVO):
+    id: int
+    name: str | None = None
+    location: str
+    put_url: str
 
 
 class PostResourceVO(BaseModel):
