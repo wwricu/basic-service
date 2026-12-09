@@ -40,7 +40,7 @@ class SecurityConfig(BaseModel):
 
 class FileDropConfig(BaseModel):
     max_file_size: int = 3 * 1024 ** 3
-    max_expire_days: int = 30
+    max_expire_seconds: int = 30 * 24 * 60 * 60
 
 
 class Config(BaseSettings):

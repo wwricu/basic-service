@@ -19,11 +19,11 @@ async def create(request: FileUploadRO) -> FileShareCreateVO:
         filename=request.filename,
         size=request.size,
         password=await manage_service.hash_password(request.password) if request.password else None,
-        expire_time=(datetime.now() + timedelta(days=request.expire_days)).replace(microsecond=0),
+        expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0),
         downloads=request.max_downloads
     )
     await common_db.insert(file)
-    log.info(f'file share created key={key} size={request.size} expire_days={request.expire_days}')
+    log.info(f'file share created key={key} size={request.size} expire_seconds={request.expire_seconds}')
     return FileShareCreateVO(
         key=key,
         put_url=storage.generate_put_url(f'{ObjectPrefix.FILE}/{key}', 3 * TimeConst.ONE_HOUR_SECONDS)
