@@ -19,7 +19,7 @@ class CommonConst(StrEnum):
 
 class ObjectPrefix(StrEnum):
     POST = 'post'
-    FILE = 'files'
+    FILE = 'file'
     TRASH = 'trash'
     BACKUP = 'backup'
 
