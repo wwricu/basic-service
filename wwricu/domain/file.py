@@ -19,14 +19,6 @@ class FileShareCreateVO(BaseModel):
     put_url: str
 
 
-class FileAccessRO(BaseModel):
-    password: str | None = None
-
-
-class FileUrlVO(BaseModel):
-    url: str
-
-
 class FileInfoVO(BaseModel):
     key: str
     filename: str
