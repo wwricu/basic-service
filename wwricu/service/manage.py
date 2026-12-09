@@ -68,15 +68,22 @@ async def list_trash() -> list[TrashBinVO]:
     return result
 
 
+async def hash_password(plain: str) -> str:
+    return base64.b64encode(await asyncio.to_thread(bcrypt.hashpw, plain.encode(), bcrypt.gensalt())).decode()
+
+
+async def verify_password(plain: str, credential: str) -> bool:
+    return await asyncio.to_thread(bcrypt.checkpw, plain.encode(), base64.b64decode(credential))
+
+
 @transaction
 async def set_login(value: str) -> None:
     try:
         login = LoginRO.model_validate_json(value)
     except ValidationError as e:
         raise RequestValidationError(e.errors())
-    credential = await asyncio.to_thread(bcrypt.hashpw, login.password.encode(), bcrypt.gensalt())
     await set_config(ConfigKeyEnum.USERNAME, login.username)
-    await set_config(ConfigKeyEnum.PASSWORD, base64.b64encode(credential).decode())
+    await set_config(ConfigKeyEnum.PASSWORD, await hash_password(login.password))
 
 
 async def enroll_totp(_: str) -> str:

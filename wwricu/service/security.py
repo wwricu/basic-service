@@ -1,11 +1,9 @@
-import asyncio
 import base64
 import hashlib
 import hmac
 import uuid
 from datetime import datetime
 
-import bcrypt
 import pyotp
 from fastapi import HTTPException, Request, Response, status
 from loguru import logger as log
@@ -103,7 +101,7 @@ async def verify_credentials(request: LoginRO) -> bool:
         username = app_config.security.username
     if not password:
         password = app_config.security.password
-    return await asyncio.to_thread(bcrypt.checkpw, request.password.encode(), base64.b64decode(password)) and request.username == username
+    return await manage_service.verify_password(request.password, password) and request.username == username
 
 
 async def logout(request: Request, response: Response):

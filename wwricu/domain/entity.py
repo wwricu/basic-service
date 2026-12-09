@@ -70,8 +70,13 @@ class FileShare(Base):
     key: Mapped[str] = mapped_column(String, unique=True)
     filename: Mapped[str] = mapped_column(String)
     size: Mapped[int] = mapped_column(Integer)
+    password: Mapped[str | None] = mapped_column(String, nullable=True)
     expire_time: Mapped[datetime] = mapped_column(DateTime)
     downloads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    @property
+    def has_password(self) -> bool:
+        return self.password is not None
 
 
 class BlogPostSearch(AbstractBase):

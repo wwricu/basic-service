@@ -1,10 +1,9 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends
 
 from wwricu.database import file_db
-from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
+from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO, FileUrlVO
 from wwricu.service import file_service, security_service
 
 file_api = APIRouter(prefix='/file')
@@ -27,10 +26,9 @@ async def file_list_api() -> list[FileInfoVO]:
 
 
 # registered after /list so the literal path keeps precedence over /{key}
-@file_api.get('/{key}')
-@file_admin_api.get('/{key}')
-async def file_link_api(url: str = Depends(file_service.download)) -> RedirectResponse:
-    return RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
+@file_api.post('/{key}', response_model=FileUrlVO)
+async def file_link_api(url: str = Depends(file_service.download)) -> FileUrlVO:
+    return FileUrlVO(url=url)
 
 
 @file_admin_api.delete('/{key}', response_model=None)
