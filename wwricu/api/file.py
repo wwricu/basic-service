@@ -42,6 +42,10 @@ async def file_link_api(
     return storage.generate_get_url(f'{ObjectPrefix.FILE}/{key}', expires=2 * TimeConst.ONE_HOUR_SECONDS, filename=file.filename)
 
 
+# admin-page reaches the backend through the /api -> /admin rewrite
+file_admin_api.add_api_route('/{key}', file_link_api, methods=['POST'])
+
+
 @file_admin_api.delete('/{key}', response_model=None)
 async def file_delete_api(key: str):
     await file_service.delete(key)
