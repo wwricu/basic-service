@@ -14,14 +14,14 @@ class Base(AbstractBase):
     __abstract__ = True
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     create_time: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     update_time: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
 class BlogPost(Base):
     __tablename__ = 'wwr_blog_post'
-    title: Mapped[str] = mapped_column(String, default='', index=True)
+    title: Mapped[str] = mapped_column(String, default='')
     cover_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content: Mapped[str] = mapped_column(TEXT, default='')
     preview: Mapped[str] = mapped_column(TEXT, default='')
@@ -55,7 +55,7 @@ class PostResource(Base):
     post_id: Mapped[int] = mapped_column(Integer, index=True)
     name: Mapped[str | None] = mapped_column(String, nullable=True)
     key: Mapped[str] = mapped_column(String, unique=True)
-    type: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    type: Mapped[str | None] = mapped_column(String, nullable=True)
     url: Mapped[str | None] = mapped_column(TEXT, nullable=True)
 
 
