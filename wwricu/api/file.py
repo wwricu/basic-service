@@ -28,6 +28,7 @@ async def file_list_api() -> list[FileInfoVO]:
 
 
 @file_api.post('/{key}')
+@file_admin_api.post('/{key}')
 async def file_link_api(
         key: str,
         password: str | None = Body(default=None, embed=True),
@@ -40,10 +41,6 @@ async def file_link_api(
     if not admin and await file_db.consume(key, now) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return storage.generate_get_url(f'{ObjectPrefix.FILE}/{key}', expires=2 * TimeConst.ONE_HOUR_SECONDS, filename=file.filename)
-
-
-# admin-page reaches the backend through the /api -> /admin rewrite
-file_admin_api.add_api_route('/{key}', file_link_api, methods=['POST'])
 
 
 @file_admin_api.delete('/{key}', response_model=None)
