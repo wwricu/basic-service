@@ -11,7 +11,7 @@ class FileUploadRO(BaseModel):
     size: int = Field(gt=0, le=app_config.file_drop.max_file_size)
     expire_seconds: int = Field(default=7 * 24 * 60 * 60, ge=1, le=app_config.file_drop.max_expire_seconds)
     max_downloads: int | None = Field(default=None, ge=1)
-    password: str | None = Field(default=None, min_length=1, max_length=72)
+    password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
 
 
 class FileShareCreateVO(BaseModel):

@@ -13,7 +13,7 @@ class BaseModel(PydanticBaseModel):
 
 class LoginRO(BaseModel):
     username: str = Field(min_length=3, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
-    password: str = Field(min_length=8, pattern='[^a-zA-Z0-9]')
+    password: str = Field(min_length=8, max_length=64, pattern=r'^[\x21-\x7e]+$')
     totp: str | None = None
 
 
