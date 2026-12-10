@@ -2,14 +2,14 @@ from datetime import datetime
 
 from pydantic import Field
 
-from wwricu.config import app_config
 from wwricu.domain.common import BaseModel
+from wwricu.domain.constant import TimeConst
 
 
 class FileUploadRO(BaseModel):
     filename: str
-    size: int = Field(gt=0, le=app_config.file_drop.max_file_size)
-    expire_seconds: int = Field(default=7 * 24 * 60 * 60, ge=1, le=app_config.file_drop.max_expire_seconds)
+    size: int = Field(gt=0, le=3 * 1024 ** 3)
+    expire_seconds: int = Field(default=7 * TimeConst.ONE_DAY_SECONDS, ge=1, le=30 * TimeConst.ONE_DAY_SECONDS)
     max_downloads: int | None = Field(default=None, ge=1)
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
 

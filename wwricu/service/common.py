@@ -1,81 +1,51 @@
 import asyncio
+import base64
 import functools
 import os
 import signal
 import uuid
 from collections.abc import Callable
-from contextlib import asynccontextmanager
-from datetime import datetime, UTC
+from datetime import datetime
 from pathlib import Path
 
+import bcrypt
 from anyio import open_file
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
-from fastapi import FastAPI
 from loguru import logger as log
 
 from wwricu.component import database as database_manager
-from wwricu.component.cache import LocalCache, image_cache, sys_cache
+from wwricu.component.cache import sys_cache
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
-from wwricu.database import file_db, post_db, tag_db
-from wwricu.service.post import delete_orphan_images
-from wwricu.domain.constant import ObjectPrefix, TimeConst
-from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, TagTypeEnum
-from wwricu.domain.post import PostQueryDTO
-from wwricu.domain.tag import TagQueryDTO
+from wwricu.database import conf_db
+from wwricu.domain.constant import ObjectPrefix
+from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    scheduler = AsyncIOScheduler(timezone=UTC)
-    try:
-
-        await download_database()
-        await database_manager.init()
-        LocalCache.init()
-
-        scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
-        scheduler.add_job(backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
-        scheduler.add_job(file_db.delete_dead, trigger=CronTrigger(hour=21))
-        scheduler.add_job(delete_orphan_images, trigger=CronTrigger(day=1, hour=22))
-        scheduler.start()
-
-        await refresh_counts()
-
-        log.info(f'{app.title} {env.VERSION} startup')
-        yield
-    finally:
-        scheduler.shutdown()
-        await LocalCache.shutdown()
-        await upload_database()
-        await database_manager.close()
-        log.info(f'{app.title} {env.VERSION} exit')
-        await log.complete()
+async def set_config(key: ConfigKeyEnum, value: str):
+    await conf_db.upsert(key, value)
+    await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
 
 
-async def refresh_counts():
-    await tag_db.refresh_tag_counts()
-    post_count = await post_db.count(PostQueryDTO(status=PostStatusEnum.PUBLISHED))
-    category_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_CAT))
-    tag_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_TAG))
-    log.info(f'{post_count=} {category_count=} {tag_count=}')
-    await sys_cache.set(CacheKeyEnum.POST_COUNT, post_count, 0)
-    await sys_cache.set(CacheKeyEnum.CATEGORY_COUNT, category_count, 0)
-    await sys_cache.set(CacheKeyEnum.TAG_COUNT, tag_count, 0)
+async def delete_config(keys: list[ConfigKeyEnum]):
+    await conf_db.remove(keys)
+    for key in keys:
+        await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
 
 
-async def after_write():
-    yield
-    await refresh_counts()
+async def get_config(key: ConfigKeyEnum) -> str | None:
+    if (value := await sys_cache.get(CacheKeyEnum.CONFIG.format(key=key))) is not None:
+        return value
+    if (value := await conf_db.get(key)) is not None:
+        await sys_cache.set(CacheKeyEnum.CONFIG.format(key=key), value)
+    return value
 
 
-async def get_image_url(key: str) -> str:
-    if url := await image_cache.get(key):
-        return url
-    url = storage.generate_get_url(key, expires=2 * TimeConst.ONE_HOUR_SECONDS)
-    await image_cache.set(key, url, second=TimeConst.ONE_HOUR_SECONDS)
-    return url
+async def hash_password(plain: str) -> str:
+    return base64.b64encode(await asyncio.to_thread(bcrypt.hashpw, plain.encode()[:72], bcrypt.gensalt())).decode()
+
+
+async def verify_password(plain: str, credential: str) -> bool:
+    return await asyncio.to_thread(bcrypt.checkpw, plain.encode()[:72], base64.b64decode(credential))
 
 
 async def download_database(path: str = app_config.database.name):

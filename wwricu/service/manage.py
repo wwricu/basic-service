@@ -1,42 +1,20 @@
-import asyncio
-import base64
 import time
 from collections.abc import Awaitable, Callable
 
-import bcrypt
 import pyotp
 from fastapi import HTTPException, status as http_status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
-from wwricu.component.cache import session_cache, sys_cache
+from wwricu.component.cache import session_cache
 from wwricu.component.database import transaction
-from wwricu.database import conf_db, post_db, tag_db, res_db
+from wwricu.database import post_db, tag_db, res_db
 from wwricu.domain.common import LoginRO, TrashBinVO
 from wwricu.domain.constant import HttpErrorDetail
-from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
+from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
-from wwricu.service.common import backup_database, restore_database, restart_service
-
-
-async def set_config(key: ConfigKeyEnum, value: str):
-    await conf_db.upsert(key, value)
-    await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
-
-
-async def delete_config(keys: list[ConfigKeyEnum]):
-    await conf_db.remove(keys)
-    for key in keys:
-        await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
-
-
-async def get_config(key: ConfigKeyEnum) -> str | None:
-    if (value := await sys_cache.get(CacheKeyEnum.CONFIG.format(key=key))) is not None:
-        return value
-    if (value := await conf_db.get(key)) is not None:
-        await sys_cache.set(CacheKeyEnum.CONFIG.format(key=key), value)
-    return value
+from wwricu.service.common import backup_database, delete_config, get_config, hash_password, restore_database, restart_service, set_config
 
 
 async def list_trash() -> list[TrashBinVO]:
@@ -66,14 +44,6 @@ async def list_trash() -> list[TrashBinVO]:
     result = deleted_post + deleted_tag + deleted_res
     result.sort(key=lambda item: item.delete_time, reverse=True)
     return result
-
-
-async def hash_password(plain: str) -> str:
-    return base64.b64encode(await asyncio.to_thread(bcrypt.hashpw, plain.encode()[:72], bcrypt.gensalt())).decode()
-
-
-async def verify_password(plain: str, credential: str) -> bool:
-    return await asyncio.to_thread(bcrypt.checkpw, plain.encode()[:72], base64.b64decode(credential))
 
 
 @transaction

@@ -8,20 +8,20 @@ import pyotp
 from fastapi import HTTPException, Request, Response, status
 from loguru import logger as log
 
-import wwricu.service.manage as manage_service
 from wwricu.component.cache import session_cache, sys_cache
 from wwricu.config import app_config, env
 from wwricu.domain.common import LoginRO, LoginVO, SessionVO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
 from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
+from wwricu.service.common import get_config, verify_password
 
 
 async def authenticate(login_request: LoginRO, request: Request, response: Response) -> LoginVO:
     session_id = uuid.uuid4().hex
     session_2fa_id = request.cookies.get(CommonConst.SESSION_ID_2FA)
 
-    secret = await manage_service.get_config(ConfigKeyEnum.TOTP_SECRET)
-    enforce = await manage_service.get_config(ConfigKeyEnum.TOTP_ENFORCE)
+    secret = await get_config(ConfigKeyEnum.TOTP_SECRET)
+    enforce = await get_config(ConfigKeyEnum.TOTP_ENFORCE)
 
     if session_2fa_id and (enforce is None or not login_request.totp):
         await sys_cache.delete(session_2fa_id)
@@ -95,13 +95,13 @@ async def login(session_id: str, response: Response):
 
 
 async def verify_credentials(request: LoginRO) -> bool:
-    username = await manage_service.get_config(ConfigKeyEnum.USERNAME)
-    password = await manage_service.get_config(ConfigKeyEnum.PASSWORD)
+    username = await get_config(ConfigKeyEnum.USERNAME)
+    password = await get_config(ConfigKeyEnum.PASSWORD)
     if not username:
         username = app_config.security.username
     if not password:
         password = app_config.security.password
-    return await manage_service.verify_password(request.password, password) and request.username == username
+    return await verify_password(request.password, password) and request.username == username
 
 
 async def logout(request: Request, response: Response):

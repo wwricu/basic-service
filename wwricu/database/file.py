@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 
 from wwricu.component.database import get_session
 from wwricu.domain.entity import FileShare
@@ -31,11 +31,11 @@ async def consume(key: str, now: datetime) -> FileShare | None:
         return (await s.execute(stmt)).scalars().first()
 
 
-async def delete_dead():
+async def find_all_dead() -> list[FileShare]:
     # dead links stay visible for 7 days past expiry or running out of downloads
     before = datetime.now() - timedelta(days=7)
-    stmt = delete(FileShare).where(
+    stmt = select(FileShare).where(
         (FileShare.expire_time <= before) | ((FileShare.downloads == 0) & (FileShare.update_time <= before))
     )
     async with get_session() as s:
-        await s.execute(stmt)
+        return list((await s.scalars(stmt)).all())

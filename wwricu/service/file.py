@@ -4,12 +4,13 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException, status
 from loguru import logger as log
 
-import wwricu.service.manage as manage_service
 from wwricu.component.storage import storage
+from wwricu.config import env
 from wwricu.database import common_db, file_db
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import FileShare
 from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
+from wwricu.service.common import hash_password
 
 
 async def create(request: FileUploadRO) -> FileShareCreateVO:
@@ -18,7 +19,7 @@ async def create(request: FileUploadRO) -> FileShareCreateVO:
         key=key,
         filename=request.filename,
         size=request.size,
-        password=await manage_service.hash_password(request.password) if request.password else None,
+        password=await hash_password(request.password) if request.password else None,
         expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0),
         downloads=request.max_downloads
     )
@@ -41,3 +42,13 @@ async def delete(key: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await storage.hard_delete(f'{ObjectPrefix.FILE}/{key}')
     await common_db.hard_delete(FileShare, file.id)
+
+
+async def delete_dead():
+    if env.is_dev:
+        return
+    all_dead_files = await file_db.find_all_dead()
+    for dead in all_dead_files:
+        await storage.hard_delete(f'{ObjectPrefix.FILE}/{dead.key}')
+        await common_db.hard_delete(FileShare, dead.id)
+    log.info(f'delete {len(all_dead_files)} dead files')

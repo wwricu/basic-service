@@ -5,7 +5,7 @@ from fastapi import HTTPException, UploadFile
 from fastapi import status as http_status
 from loguru import logger as log
 
-from wwricu.component.cache import post_status_cache
+from wwricu.component.cache import image_cache, post_status_cache, sys_cache
 from wwricu.component.database import transaction
 from wwricu.component.storage import storage
 from wwricu.component.tokenize import build_match, extract_text, highlight
@@ -165,6 +165,14 @@ def image_url(key: str) -> str:
     return f'https://{env.resource_domain}{CommonConst.IMAGE_API_PATH}/{key}'
 
 
+async def get_image_url(key: str) -> str:
+    if url := await image_cache.get(key):
+        return url
+    url = storage.generate_get_url(key, expires=2 * TimeConst.ONE_HOUR_SECONDS)
+    await image_cache.set(key, url, second=TimeConst.ONE_HOUR_SECONDS)
+    return url
+
+
 async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTypeEnum) -> FileUploadVO:
     if (post := await post_db.find_by_id(post_id)) is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
@@ -230,3 +238,19 @@ async def delete_orphan_images():
     for key in orphans:
         await storage.delete(key)
         log.info(f'delete orphan image {key}')
+
+
+async def refresh_counts():
+    await tag_db.refresh_tag_counts()
+    post_count = await post_db.count(PostQueryDTO(status=PostStatusEnum.PUBLISHED))
+    category_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_CAT))
+    tag_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_TAG))
+    log.info(f'{post_count=} {category_count=} {tag_count=}')
+    await sys_cache.set(CacheKeyEnum.POST_COUNT, post_count, 0)
+    await sys_cache.set(CacheKeyEnum.CATEGORY_COUNT, category_count, 0)
+    await sys_cache.set(CacheKeyEnum.TAG_COUNT, tag_count, 0)
+
+
+async def after_write():
+    yield
+    await refresh_counts()

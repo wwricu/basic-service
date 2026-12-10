@@ -7,7 +7,7 @@ from wwricu.domain.constant import HttpErrorDetail
 from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum, TagTypeEnum
 from wwricu.domain.post import PostDetailVO, PostPreviewVO, PostRequestRO, PostSearchVO
 from wwricu.domain.tag import TagQueryDTO, TagVO
-from wwricu.service import manage_service, post_service
+from wwricu.service import common_service, post_service
 
 open_api = APIRouter(prefix='/open')
 
@@ -57,9 +57,9 @@ async def open_get_tags_api(tag_type: TagTypeEnum) -> list[TagVO]:
 @open_api.get('/about', response_model=SiteVO)
 async def open_get_about_api() -> SiteVO:
     return SiteVO(
-        title=await manage_service.get_config(ConfigKeyEnum.SITE_TITLE) or '',
-        tagline=await manage_service.get_config(ConfigKeyEnum.SITE_TAGLINE) or '',
-        content=await manage_service.get_config(ConfigKeyEnum.ABOUT_CONTENT) or '',
+        title=await common_service.get_config(ConfigKeyEnum.SITE_TITLE) or '',
+        tagline=await common_service.get_config(ConfigKeyEnum.SITE_TAGLINE) or '',
+        content=await common_service.get_config(ConfigKeyEnum.ABOUT_CONTENT) or '',
         post_count=await sys_cache.get(CacheKeyEnum.POST_COUNT) or 0,
         category_count=await sys_cache.get(CacheKeyEnum.CATEGORY_COUNT) or 0,
         tag_count=await sys_cache.get(CacheKeyEnum.TAG_COUNT) or 0

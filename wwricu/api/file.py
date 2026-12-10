@@ -6,7 +6,7 @@ from wwricu.component.storage import storage
 from wwricu.database import file_db
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
-from wwricu.service import file_service, manage_service, security_service
+from wwricu.service import common_service, file_service, security_service
 
 file_api = APIRouter(prefix='/file')
 file_admin_api = APIRouter(prefix='/file', dependencies=[Depends(security_service.require_admin)])
@@ -36,7 +36,7 @@ async def file_link_api(
     now = datetime.now()
     if (file := await file_db.find(key, now)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    if not admin and file.password and not await manage_service.verify_password(password or '', file.password):
+    if not admin and file.password and not await common_service.verify_password(password or '', file.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     if not admin and await file_db.consume(key, now) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
