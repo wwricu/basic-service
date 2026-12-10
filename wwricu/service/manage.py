@@ -69,11 +69,11 @@ async def list_trash() -> list[TrashBinVO]:
 
 
 async def hash_password(plain: str) -> str:
-    return base64.b64encode(await asyncio.to_thread(bcrypt.hashpw, plain.encode(), bcrypt.gensalt())).decode()
+    return base64.b64encode(await asyncio.to_thread(bcrypt.hashpw, plain.encode()[:72], bcrypt.gensalt())).decode()
 
 
 async def verify_password(plain: str, credential: str) -> bool:
-    return await asyncio.to_thread(bcrypt.checkpw, plain.encode(), base64.b64decode(credential))
+    return await asyncio.to_thread(bcrypt.checkpw, plain.encode()[:72], base64.b64decode(credential))
 
 
 @transaction
