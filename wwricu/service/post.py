@@ -9,7 +9,7 @@ from wwricu.component.cache import image_cache, post_status_cache, sys_cache
 from wwricu.component.database import transaction
 from wwricu.component.storage import storage
 from wwricu.component.tokenize import build_match, extract_text, highlight
-from wwricu.config import app_config, env
+from wwricu.config import env
 from wwricu.database import common_db, post_db, res_db, tag_db
 from wwricu.domain.common import FileUploadVO, PageVO, TrashBinRO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, ObjectPrefix, TimeConst
@@ -176,7 +176,7 @@ async def get_image_url(key: str) -> str:
 async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTypeEnum) -> FileUploadVO:
     if (post := await post_db.find_by_id(post_id)) is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
-    if file.size is None or file.size > app_config.max_upload_size:
+    if file.size is None or file.size > 10 * 1024 * 1024:
         raise HTTPException(http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
     key = f'{ObjectPrefix.POST}/{post_id}/{uuid.uuid4().hex}'
