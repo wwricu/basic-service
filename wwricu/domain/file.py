@@ -14,11 +14,6 @@ class FileUploadRO(BaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
 
 
-class FileShareCreateVO(BaseModel):
-    key: str
-    put_url: str
-
-
 class FileInfoVO(BaseModel):
     key: str
     filename: str

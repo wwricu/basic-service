@@ -72,12 +72,13 @@ class R2Storage:
             ExpiresIn=expires
         )
 
-    def generate_put_url(self, key: str, expires: int) -> str:
+    def generate_put_url(self, key: str, content_length: int, expires: int) -> str:
         return self.s3_client.generate_presigned_url(
             CloudflareConst.PUT_OBJECT,
             Params=PutObjectRequestTypeDef(
                 Bucket=self.bucket,
-                Key=key
+                Key=key,
+                ContentLength=content_length
             ),
             ExpiresIn=expires
         )

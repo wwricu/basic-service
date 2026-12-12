@@ -1,14 +1,14 @@
 import secrets
 
-from fastapi import APIRouter, Body, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi import status as http_status
 
 from wwricu.component.cache import post_cache, post_status_cache, query_cache
 from wwricu.database import common_db, post_db
-from wwricu.domain.common import FileUploadVO, PageVO
+from wwricu.domain.common import PageVO
 from wwricu.domain.entity import BlogPost
-from wwricu.domain.enum import CacheKeyEnum, PostResourceTypeEnum, PostStatusEnum
-from wwricu.domain.post import PostDetailVO, PostPreviewVO, PostRequestRO, PostUpdateRO
+from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum
+from wwricu.domain.post import PostDetailVO, PostFileUploadVO, PostPreviewVO, PostRequestRO, PostUpdateRO, PostUploadRO
 from wwricu.service import post_service, security_service
 
 post_api = APIRouter(prefix='/post', dependencies=[Depends(security_service.require_admin)])
@@ -59,6 +59,6 @@ async def delete_post_draft_api(post_id: int):
     await post_db.update_selective(post_id, deleted=True)
 
 
-@post_api.post('/upload', response_model=FileUploadVO)
-async def upload_post_file_api(file: UploadFile, post_id: int = Form(), file_type: PostResourceTypeEnum = Form()) -> FileUploadVO:
-    return await post_service.upload_file(file, post_id, file_type)
+@post_api.post('/upload', response_model=PostFileUploadVO)
+async def upload_post_file_api(request: PostUploadRO) -> PostFileUploadVO:
+    return await post_service.create_upload(request)

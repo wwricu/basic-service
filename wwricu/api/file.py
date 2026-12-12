@@ -4,16 +4,17 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from wwricu.component.storage import storage
 from wwricu.database import file_db
+from wwricu.domain.common import FileUploadVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
-from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
+from wwricu.domain.file import FileInfoVO, FileUploadRO
 from wwricu.service import common_service, file_service, security_service
 
 file_api = APIRouter(prefix='/file')
 file_admin_api = APIRouter(prefix='/file', dependencies=[Depends(security_service.require_admin)])
 
 
-@file_api.post('/upload', response_model=FileShareCreateVO, dependencies=[Depends(security_service.require_admin)])
-async def file_upload_api(request: FileUploadRO) -> FileShareCreateVO:
+@file_api.post('/upload', response_model=FileUploadVO, dependencies=[Depends(security_service.require_admin)])
+async def file_upload_api(request: FileUploadRO) -> FileUploadVO:
     return await file_service.create(request)
 
 

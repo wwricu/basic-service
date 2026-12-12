@@ -1,7 +1,7 @@
 import uuid
 
 from bs4 import BeautifulSoup
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException
 from fastapi import status as http_status
 from loguru import logger as log
 
@@ -11,11 +11,11 @@ from wwricu.component.storage import storage
 from wwricu.component.tokenize import build_match, extract_text, highlight
 from wwricu.config import env
 from wwricu.database import common_db, post_db, res_db, tag_db
-from wwricu.domain.common import FileUploadVO, PageVO, TrashBinRO
+from wwricu.domain.common import PageVO, TrashBinRO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import BlogPost, EntityRelation, PostResource, PostTag
 from wwricu.domain.enum import CacheKeyEnum, PostResourceTypeEnum, PostStatusEnum, RelationTypeEnum, TagTypeEnum
-from wwricu.domain.post import PostDetailVO, PostPreviewVO, PostQueryDTO, PostRequestRO, PostResourceVO, PostSearchVO, PostUpdateRO
+from wwricu.domain.post import PostDetailVO, PostFileUploadVO, PostPreviewVO, PostQueryDTO, PostRequestRO, PostResourceVO, PostSearchVO, PostUpdateRO, PostUploadRO
 from wwricu.domain.tag import TagQueryDTO, TagUpdateDTO, TagVO
 
 
@@ -173,19 +173,22 @@ async def get_image_url(key: str) -> str:
     return url
 
 
-async def upload_file(file: UploadFile, post_id: int, file_type: PostResourceTypeEnum) -> FileUploadVO:
-    if (post := await post_db.find_by_id(post_id)) is None:
+async def create_upload(request: PostUploadRO) -> PostFileUploadVO:
+    if (post := await post_db.find_by_id(request.post_id)) is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
-    if file.size is None or file.size > 10 * 1024 * 1024:
-        raise HTTPException(http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
-    key = f'{ObjectPrefix.POST}/{post_id}/{uuid.uuid4().hex}'
-    await storage.put(key, await file.read())
+    key = f'{ObjectPrefix.POST}/{post.id}/{uuid.uuid4().hex}'
     url = image_url(key)
-    resource = PostResource(name=file.filename, key=key, type=file_type, post_id=post.id, url=url)
+    resource = PostResource(name=request.filename, key=key, type=request.file_type, post_id=post.id, url=url)
     await common_db.insert(resource)
-    log.info(f'upload file {file.filename} to {post_id=} {file.size=} {url=}')
-    return FileUploadVO(id=resource.id, name=file.filename, key=key, location=url)
+    log.info(f'create upload {request.filename} to {post.id=} {request.size=} {url=}')
+    return PostFileUploadVO(
+        id=resource.id,
+        name=request.filename,
+        key=key,
+        location=url,
+        put_url=storage.generate_put_url(key, request.size, TimeConst.ONE_HOUR_SECONDS)
+    )
 
 
 @transaction

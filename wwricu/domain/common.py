@@ -25,10 +25,8 @@ class PageVO[T](BaseModel):
 
 
 class FileUploadVO(BaseModel):
-    id: int
-    name: str | None = None
     key: str
-    location: str
+    put_url: str
 
 
 class SiteVO(BaseModel):

@@ -7,13 +7,14 @@ from loguru import logger as log
 from wwricu.component.storage import storage
 from wwricu.config import env
 from wwricu.database import common_db, file_db
+from wwricu.domain.common import FileUploadVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import FileShare
-from wwricu.domain.file import FileInfoVO, FileShareCreateVO, FileUploadRO
+from wwricu.domain.file import FileInfoVO, FileUploadRO
 from wwricu.service.common import hash_password
 
 
-async def create(request: FileUploadRO) -> FileShareCreateVO:
+async def create(request: FileUploadRO) -> FileUploadVO:
     key = secrets.token_hex(4)
     file = FileShare(
         key=key,
@@ -25,9 +26,9 @@ async def create(request: FileUploadRO) -> FileShareCreateVO:
     )
     await common_db.insert(file)
     log.info(f'file share created key={key} size={request.size} expire_seconds={request.expire_seconds}')
-    return FileShareCreateVO(
+    return FileUploadVO(
         key=key,
-        put_url=storage.generate_put_url(f'{ObjectPrefix.FILE}/{key}', 3 * TimeConst.ONE_HOUR_SECONDS)
+        put_url=storage.generate_put_url(f'{ObjectPrefix.FILE}/{key}', request.size, 3 * TimeConst.ONE_HOUR_SECONDS)
     )
 
 
