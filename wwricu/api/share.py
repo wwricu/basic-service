@@ -12,7 +12,7 @@ share_api = APIRouter(prefix='/share')
 share_admin_api = APIRouter(prefix='/share', dependencies=[Depends(security_service.require_admin)])
 
 
-@share_api.post('', response_model=ShareCreatedVO, dependencies=[Depends(security_service.require_admin)])
+@share_api.post('/create', response_model=ShareCreatedVO, dependencies=[Depends(security_service.require_admin)])
 async def share_create_api(request: ShareFileRO | ShareTextRO) -> ShareCreatedVO:
     return await share_service.create(request)
 
