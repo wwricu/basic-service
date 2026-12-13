@@ -65,18 +65,23 @@ class SysConfig(Base):
     value: Mapped[str | None] = mapped_column(TEXT, nullable=True)
 
 
-class FileShare(Base):
-    __tablename__ = 'wwr_file_share'
+class Share(Base):
+    __tablename__ = 'wwr_share'
     key: Mapped[str] = mapped_column(String, unique=True)
-    filename: Mapped[str] = mapped_column(String)
-    size: Mapped[int] = mapped_column(Integer)
+    filename: Mapped[str | None] = mapped_column(String, nullable=True)
+    size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content: Mapped[str | None] = mapped_column(TEXT, nullable=True)
     password: Mapped[str | None] = mapped_column(String, nullable=True)
     expire_time: Mapped[datetime] = mapped_column(DateTime)
-    downloads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     @property
     def has_password(self) -> bool:
         return self.password is not None
+
+    @property
+    def is_text(self) -> bool:
+        return self.content is not None
 
 
 class BlogPostSearch(AbstractBase):

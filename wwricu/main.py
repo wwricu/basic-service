@@ -12,7 +12,7 @@ from wwricu.component.cache import LocalCache
 from wwricu.component.middleware import middlewares
 from wwricu.config import env
 from wwricu.database import tag_db
-from wwricu.service import common_service, file_service, post_service
+from wwricu.service import common_service, post_service, share_service
 
 
 @asynccontextmanager
@@ -26,7 +26,7 @@ async def lifespan(context: FastAPI):
 
         scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
         scheduler.add_job(common_service.backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
-        scheduler.add_job(file_service.delete_dead, trigger=CronTrigger(hour=21))
+        scheduler.add_job(share_service.delete_dead, trigger=CronTrigger(hour=21))
         scheduler.add_job(post_service.delete_orphan_images, trigger=CronTrigger(day=1, hour=22))
         scheduler.start()
 

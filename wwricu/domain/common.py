@@ -24,7 +24,7 @@ class PageVO[T](BaseModel):
     data: list[T] = Field(default_factory=list)
 
 
-class FileUploadVO(BaseModel):
+class UploadTicketVO(BaseModel):
     key: str
     put_url: str
 

@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from wwricu.domain.common import BaseModel, FileUploadVO
+from wwricu.domain.common import BaseModel, UploadTicketVO
 from wwricu.domain.enum import PostResourceTypeEnum, PostStatusEnum
 from wwricu.domain.tag import TagVO
 
@@ -37,7 +37,7 @@ class PostUploadRO(BaseModel):
     file_type: PostResourceTypeEnum
 
 
-class PostFileUploadVO(FileUploadVO):
+class PostFileUploadVO(UploadTicketVO):
     id: int
     name: str | None = None
     location: str
