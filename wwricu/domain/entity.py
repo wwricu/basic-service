@@ -83,6 +83,10 @@ class Share(Base):
     def has_password(self) -> bool:
         return self.password is not None
 
+    @property
+    def encrypted(self) -> bool:
+        return self.content is not None and self.content.startswith('WWRE1:')
+
 
 class BlogPostSearch(AbstractBase):
     __tablename__ = 'wwr_blog_post_search'
