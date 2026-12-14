@@ -73,7 +73,12 @@ class Share(Base):
     content: Mapped[str | None] = mapped_column(TEXT, nullable=True)
     password: Mapped[str | None] = mapped_column(String, nullable=True)
     expire_time: Mapped[datetime] = mapped_column(DateTime)
-    remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_reads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text_reads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    @property
+    def has_text(self) -> bool:
+        return self.content is not None
 
     @property
     def has_password(self) -> bool:
