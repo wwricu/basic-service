@@ -40,18 +40,18 @@ async def share_read_api(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if not admin and share.password and not await common_service.verify_password(password or '', share.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    if not admin and not await share_db.consume(key, now):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    content = share.content
+    if content is not None and not admin and not await share_db.wipe_text(key):
+        content = None
     url = None
     if share.filename is not None:
-        ttl: int = TimeConst.ONE_HOUR_SECONDS if share.reads is None else 5 * TimeConst.ONE_MIN_SECONDS
-        ttl = max(1, min(ttl, int((share.expire_time - now).total_seconds())))
+        ttl = max(1, min(TimeConst.ONE_HOUR_SECONDS, int((share.expire_time - now).total_seconds())))
         url = storage.generate_get_url(
             f'{ObjectPrefix.FILE}/{key}',
             expires=ttl,
             filename=share.filename
         )
-    return ShareReadVO(content=share.content, url=url)
+    return ShareReadVO(content=content, url=url)
 
 
 @share_admin_api.delete('/{key}', response_model=None)
