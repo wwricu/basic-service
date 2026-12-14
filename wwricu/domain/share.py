@@ -12,8 +12,7 @@ class ShareRO(BaseModel):
     size: int | None = Field(default=None, gt=0, le=3 * 1024 ** 3)
     content: str | None = Field(default=None, min_length=1, max_length=30000)
     expire_seconds: int = Field(default=7 * TimeConst.ONE_DAY_SECONDS, ge=1, le=30 * TimeConst.ONE_DAY_SECONDS)
-    file_reads: int | None = Field(default=None, ge=1, le=100)
-    text_reads: int | None = Field(default=None, ge=1, le=100)
+    reads: int | None = Field(default=None, ge=1, le=100)
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
 
     @model_validator(mode='after')
@@ -37,6 +36,10 @@ class ShareInfoVO(BaseModel):
     has_text: bool
     has_password: bool
     expire_time: datetime
-    file_reads: int | None
-    text_reads: int | None
+    reads: int | None
     create_time: datetime
+
+
+class ShareReadVO(BaseModel):
+    content: str | None = None
+    url: str | None = None

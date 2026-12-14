@@ -1,12 +1,11 @@
 from datetime import datetime
-from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from wwricu.component.storage import storage
 from wwricu.database import share_db
 from wwricu.domain.constant import ObjectPrefix, TimeConst
-from wwricu.domain.share import ShareCreatedVO, ShareInfoVO, ShareRO
+from wwricu.domain.share import ShareCreatedVO, ShareInfoVO, ShareReadVO, ShareRO
 from wwricu.service import common_service, security_service, share_service
 
 share_api = APIRouter(prefix='/share')
@@ -34,31 +33,25 @@ async def share_list_api() -> list[ShareInfoVO]:
 @share_admin_api.post('/{key}')
 async def share_read_api(
         key: str,
-        read: Literal['text', 'file'] = Body(embed=True),
         password: str | None = Body(default=None, embed=True),
-        admin: bool = Depends(security_service.is_admin)) -> str:
+        admin: bool = Depends(security_service.is_admin)) -> ShareReadVO:
     now = datetime.now()
     if (share := await share_db.find(key, now)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if not admin and share.password and not await common_service.verify_password(password or '', share.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    if read == 'text':
-        if admin:
-            if share.content is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-            return share.content
-        if (content := await share_db.take_text(key, now)) is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-        return content
-    if share.filename is None:
+    if not admin and not await share_db.consume(key, now):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    if not admin and not await share_db.consume_file(key, now):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    return storage.generate_get_url(
-        f'{ObjectPrefix.FILE}/{key}',
-        expires=TimeConst.ONE_HOUR_SECONDS,
-        filename=share.filename
-    )
+    url = None
+    if share.filename is not None:
+        ttl: int = TimeConst.ONE_HOUR_SECONDS if share.reads is None else 5 * TimeConst.ONE_MIN_SECONDS
+        ttl = max(1, min(ttl, int((share.expire_time - now).total_seconds())))
+        url = storage.generate_get_url(
+            f'{ObjectPrefix.FILE}/{key}',
+            expires=ttl,
+            filename=share.filename
+        )
+    return ShareReadVO(content=share.content, url=url)
 
 
 @share_admin_api.delete('/{key}', response_model=None)

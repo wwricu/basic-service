@@ -15,13 +15,12 @@ from wwricu.service.common import hash_password
 
 async def create(request: ShareRO) -> ShareCreatedVO:
     key = secrets.token_urlsafe(6)
-    payload = request.model_dump(exclude={'expire_seconds', 'file_reads', 'text_reads', 'password'})
+    payload = request.model_dump(exclude={'expire_seconds', 'reads', 'password'})
     share = Share(
         key=key,
         password=await hash_password(request.password) if request.password else None,
         expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0),
-        file_reads=request.file_reads,
-        text_reads=request.text_reads,
+        reads=request.reads,
         **payload
     )
     await common_db.insert(share)
