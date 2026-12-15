@@ -26,7 +26,7 @@ class PageVO[T](BaseModel):
 
 class UploadTicketVO(BaseModel):
     key: str
-    put_url: str
+    put_url: str | None = None
 
 
 class SiteVO(BaseModel):

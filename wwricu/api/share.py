@@ -4,9 +4,10 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from wwricu.component.storage import storage
 from wwricu.database import share_db
+from wwricu.domain.common import UploadTicketVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareCreatedVO, ShareInfoVO, ShareReadVO, ShareRO
+from wwricu.domain.share import ShareInfoVO, ShareReadVO, ShareRO
 from wwricu.service import common_service, security_service, share_service
 
 share_api = APIRouter(prefix='/share')
@@ -24,8 +25,8 @@ def _file_url(share: Share, now: datetime) -> str | None:
     )
 
 
-@share_api.post('/create', response_model=ShareCreatedVO, dependencies=[Depends(security_service.require_admin)])
-async def share_create_api(request: ShareRO) -> ShareCreatedVO:
+@share_api.post('/create', response_model=UploadTicketVO, dependencies=[Depends(security_service.require_admin)])
+async def share_create_api(request: ShareRO) -> UploadTicketVO:
     return await share_service.create(request)
 
 

@@ -7,13 +7,14 @@ from loguru import logger as log
 from wwricu.component.storage import storage
 from wwricu.config import env
 from wwricu.database import common_db, share_db
+from wwricu.domain.common import UploadTicketVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareCreatedVO, ShareRO
+from wwricu.domain.share import ShareRO
 from wwricu.service.common import hash_password
 
 
-async def create(request: ShareRO) -> ShareCreatedVO:
+async def create(request: ShareRO) -> UploadTicketVO:
     key = secrets.token_urlsafe(6)
     payload = request.model_dump(exclude={'expire_seconds', 'password'})
     share = Share(
@@ -27,7 +28,7 @@ async def create(request: ShareRO) -> ShareCreatedVO:
     if request.size is not None:
         put_url = storage.generate_put_url(f'{ObjectPrefix.FILE}/{key}', request.size, 3 * TimeConst.ONE_HOUR_SECONDS)
     log.info(f'share created key={key} file={request.size is not None} text={request.content is not None} expire_seconds={request.expire_seconds}')
-    return ShareCreatedVO(key=key, put_url=put_url)
+    return UploadTicketVO(key=key, put_url=put_url)
 
 
 async def delete(key: str):

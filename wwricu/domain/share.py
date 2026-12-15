@@ -24,18 +24,12 @@ class ShareRO(BaseModel):
         return self
 
 
-class ShareCreatedVO(BaseModel):
-    key: str
-    put_url: str | None = None
-
-
 class ShareInfoVO(BaseModel):
     key: str
     filename: str | None
     size: int | None
     has_text: bool
     has_password: bool
-    encrypted: bool
     expire_time: datetime
     create_time: datetime
 
