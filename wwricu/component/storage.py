@@ -3,14 +3,7 @@ from urllib.parse import quote
 
 import boto3
 from mypy_boto3_s3 import S3Client
-from mypy_boto3_s3.type_defs import (
-    CompletedMultipartUploadTypeDef,
-    CompletedPartTypeDef,
-    CopySourceTypeDef,
-    GetObjectRequestTypeDef,
-    PutObjectRequestTypeDef,
-    UploadPartRequestTypeDef,
-)
+from mypy_boto3_s3.type_defs import CopySourceTypeDef, GetObjectRequestTypeDef, PutObjectRequestTypeDef
 
 from wwricu.config import StorageConfig, app_config, env
 from wwricu.domain.constant import ObjectPrefix
@@ -91,37 +84,30 @@ class R2Storage:
         )
 
     async def create_multipart_upload(self, key: str) -> str:
-        def create() -> str:
-            response = self.s3_client.create_multipart_upload(Bucket=self.bucket, Key=key)
-            return response['UploadId']
-
-        return await asyncio.to_thread(create)
+        response = await asyncio.to_thread(self.s3_client.create_multipart_upload, Bucket=self.bucket, Key=key)
+        return response['UploadId']
 
     def generate_part_url(self, key: str, upload_id: str, part_number: int, content_length: int, expires: int) -> str:
         return self.s3_client.generate_presigned_url(
             CloudflareConst.UPLOAD_PART,
-            Params=UploadPartRequestTypeDef(
-                Bucket=self.bucket,
-                Key=key,
-                UploadId=upload_id,
-                PartNumber=part_number,
-                ContentLength=content_length
-            ),
+            Params={
+                'Bucket': self.bucket,
+                'Key': key,
+                'UploadId': upload_id,
+                'PartNumber': part_number,
+                'ContentLength': content_length
+            },
             ExpiresIn=expires
         )
 
     async def complete_multipart_upload(self, key: str, upload_id: str, etags: list[str]):
-        def complete():
-            self.s3_client.complete_multipart_upload(
-                Bucket=self.bucket,
-                Key=key,
-                UploadId=upload_id,
-                MultipartUpload=CompletedMultipartUploadTypeDef(
-                    Parts=[CompletedPartTypeDef(PartNumber=i, ETag=etag) for i, etag in enumerate(etags, 1)]
-                )
-            )
-
-        await asyncio.to_thread(complete)
+        await asyncio.to_thread(
+            self.s3_client.complete_multipart_upload,
+            Bucket=self.bucket,
+            Key=key,
+            UploadId=upload_id,
+            MultipartUpload={'Parts': [{'PartNumber': i, 'ETag': etag} for i, etag in enumerate(etags, 1)]}
+        )
 
 
 storage = R2Storage(app_config.storage)
