@@ -6,7 +6,7 @@ from wwricu.component.storage import storage
 from wwricu.database import share_db
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareAdminInfoVO, ShareCompleteRO, ShareInfoVO, ShareReadVO, ShareRO, ShareUploadVO
+from wwricu.domain.share import ShareCompleteRO, ShareInfoVO, ShareReadVO, ShareRO, ShareUploadVO
 from wwricu.service import common_service, security_service, share_service
 
 share_api = APIRouter(prefix='/share')
@@ -41,9 +41,9 @@ async def share_complete_api(key: str, request: ShareCompleteRO):
     await share_service.complete_upload(key, request)
 
 
-@share_admin_api.get('/list', response_model=list[ShareAdminInfoVO])
-async def share_list_api() -> list[ShareAdminInfoVO]:
-    return [ShareAdminInfoVO.model_validate(row) for row in await share_db.list_active(datetime.now())]
+@share_admin_api.get('/list', response_model=list[ShareInfoVO])
+async def share_list_api() -> list[ShareInfoVO]:
+    return [ShareInfoVO.model_validate(row) for row in await share_db.list_active(datetime.now())]
 
 
 @share_api.post('/{key}')
@@ -55,10 +55,20 @@ async def share_read_api(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if share.password and not await common_service.verify_password(password or '', share.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    content = share.content
-    if content is not None and share.burn and not await share_db.wipe_text(key):
-        content = None
-    return ShareReadVO(content=content, url=_file_url(share, now))
+    return ShareReadVO(content=share.content, url=_file_url(share, now))
+
+
+@share_api.post('/{key}/burn', status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+async def share_burn_api(
+        key: str,
+        password: str | None = Body(default=None, embed=True)) -> None:
+    share = await share_db.find(key, datetime.now())
+    if share is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if share.password and not await common_service.verify_password(password or '', share.password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    if share.burn:
+        await share_db.wipe_text(key)
 
 
 @share_admin_api.post('/{key}')
