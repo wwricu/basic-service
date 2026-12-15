@@ -7,14 +7,13 @@ from loguru import logger as log
 from wwricu.component.storage import storage
 from wwricu.config import env
 from wwricu.database import common_db, share_db
-from wwricu.domain.common import UploadTicketVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareRO
+from wwricu.domain.share import ShareCompleteRO, ShareRO, ShareUploadVO
 from wwricu.service.common import hash_password
 
 
-async def create(request: ShareRO) -> UploadTicketVO:
+async def create(request: ShareRO) -> ShareUploadVO:
     key = secrets.token_urlsafe(6)
     payload = request.model_dump(exclude={'expire_seconds', 'password'})
     share = Share(
@@ -24,11 +23,33 @@ async def create(request: ShareRO) -> UploadTicketVO:
         **payload
     )
     await common_db.insert(share)
-    put_url = None
+    upload_id = None
+    part_size = None
+    part_urls: list[str] = []
     if request.size is not None:
-        put_url = storage.generate_put_url(f'{ObjectPrefix.FILE}/{key}', request.size, 3 * TimeConst.ONE_HOUR_SECONDS)
+        object_key = f'{ObjectPrefix.FILE}/{key}'
+        upload_id = await storage.create_multipart_upload(object_key)
+        part_size = 64 * 1024 * 1024
+        part_count = (request.size + part_size - 1) // part_size
+        expires = 7 * TimeConst.ONE_DAY_SECONDS
+        part_urls = [
+            storage.generate_part_url(
+                object_key,
+                upload_id,
+                number,
+                part_size if number < part_count else request.size - part_size * (part_count - 1),
+                expires
+            )
+            for number in range(1, part_count + 1)
+        ]
     log.info(f'share created key={key} file={request.size is not None} text={request.content is not None} expire_seconds={request.expire_seconds}')
-    return UploadTicketVO(key=key, put_url=put_url)
+    return ShareUploadVO(key=key, upload_id=upload_id, part_size=part_size, part_urls=part_urls)
+
+
+async def complete_upload(key: str, request: ShareCompleteRO):
+    if await share_db.find(key) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await storage.complete_multipart_upload(f'{ObjectPrefix.FILE}/{key}', request.upload_id, request.etags)
 
 
 async def delete(key: str):

@@ -4,10 +4,9 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from wwricu.component.storage import storage
 from wwricu.database import share_db
-from wwricu.domain.common import UploadTicketVO
 from wwricu.domain.constant import ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareInfoVO, ShareReadVO, ShareRO
+from wwricu.domain.share import ShareAdminInfoVO, ShareCompleteRO, ShareInfoVO, ShareReadVO, ShareRO, ShareUploadVO
 from wwricu.service import common_service, security_service, share_service
 
 share_api = APIRouter(prefix='/share')
@@ -25,8 +24,8 @@ def _file_url(share: Share, now: datetime) -> str | None:
     )
 
 
-@share_api.post('/create', response_model=UploadTicketVO, dependencies=[Depends(security_service.require_admin)])
-async def share_create_api(request: ShareRO) -> UploadTicketVO:
+@share_api.post('/create', response_model=ShareUploadVO, dependencies=[Depends(security_service.require_admin)])
+async def share_create_api(request: ShareRO) -> ShareUploadVO:
     return await share_service.create(request)
 
 
@@ -37,9 +36,14 @@ async def share_info_api(key: str) -> ShareInfoVO:
     return ShareInfoVO.model_validate(share)
 
 
-@share_admin_api.get('/list', response_model=list[ShareInfoVO])
-async def share_list_api() -> list[ShareInfoVO]:
-    return [ShareInfoVO.model_validate(row) for row in await share_db.list_active(datetime.now())]
+@share_api.post('/{key}/complete', status_code=status.HTTP_204_NO_CONTENT, response_model=None, dependencies=[Depends(security_service.require_admin)])
+async def share_complete_api(key: str, request: ShareCompleteRO):
+    await share_service.complete_upload(key, request)
+
+
+@share_admin_api.get('/list', response_model=list[ShareAdminInfoVO])
+async def share_list_api() -> list[ShareAdminInfoVO]:
+    return [ShareAdminInfoVO.model_validate(row) for row in await share_db.list_active(datetime.now())]
 
 
 @share_api.post('/{key}')
