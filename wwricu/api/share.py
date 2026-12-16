@@ -56,7 +56,7 @@ async def share_read_api(
     if share.password and not await common_service.verify_password(password or '', share.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     content = share.content
-    if content is not None and share.burn and not await share_db.wipe_text(key):
+    if content is not None and share.delete_on_read and not await share_db.wipe_text(key):
         content = None
     return ShareReadVO(content=content, url=_file_url(share, now))
 

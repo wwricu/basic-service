@@ -11,7 +11,7 @@ class ShareRO(BaseModel):
     filename: str | None = Field(default=None, min_length=1)
     size: int | None = Field(default=None, gt=0, le=100 * 1024 ** 3)
     content: str | None = Field(default=None, min_length=1, max_length=90000)
-    burn: bool = True
+    delete_on_read: bool = True
     encrypted: bool = False
     expire_seconds: int = Field(default=7 * TimeConst.ONE_DAY_SECONDS, ge=1, le=30 * TimeConst.ONE_DAY_SECONDS)
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
