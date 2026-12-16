@@ -42,3 +42,16 @@ class AWSS3Object(BaseModel):
 
 class AWSS3ListResponse(AWSResponseBase):
     Contents: list[AWSS3Object] = Field(default_factory=list)
+
+
+class AWSS3CreateMultipartUploadResponse(AWSResponseBase):
+    Bucket: str
+    Key: str
+    UploadId: str
+
+
+class AWSS3CompleteMultipartUploadResponse(AWSResponseBase):
+    Location: str
+    Bucket: str
+    Key: str
+    ETag: str

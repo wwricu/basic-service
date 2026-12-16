@@ -28,7 +28,8 @@ async def create(request: ShareRO) -> ShareUploadVO:
     part_urls: list[str] = []
     if request.size is not None:
         object_key = f'{ObjectPrefix.FILE}/{key}'
-        upload_id = await storage.create_multipart_upload(object_key)
+        upload = await storage.create_multipart_upload(object_key)
+        upload_id = upload.UploadId
         part_size = 64 * 1024 * 1024
         expires = 7 * TimeConst.ONE_DAY_SECONDS
         part_urls = [
