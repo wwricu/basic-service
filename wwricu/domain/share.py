@@ -44,7 +44,6 @@ class ShareInfoVO(BaseModel):
     has_text: bool
     has_password: bool
     encrypted: bool
-    burn: bool
     expire_time: datetime
     create_time: datetime
 

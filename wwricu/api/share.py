@@ -55,20 +55,10 @@ async def share_read_api(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if share.password and not await common_service.verify_password(password or '', share.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    return ShareReadVO(content=share.content, url=_file_url(share, now))
-
-
-@share_api.post('/{key}/burn', status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-async def share_burn_api(
-        key: str,
-        password: str | None = Body(default=None, embed=True)) -> None:
-    share = await share_db.find(key, datetime.now())
-    if share is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    if share.password and not await common_service.verify_password(password or '', share.password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    if share.burn:
-        await share_db.wipe_text(key)
+    content = share.content
+    if content is not None and share.burn and not await share_db.wipe_text(key):
+        content = None
+    return ShareReadVO(content=content, url=_file_url(share, now))
 
 
 @share_admin_api.post('/{key}')
