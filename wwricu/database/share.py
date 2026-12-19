@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import select, update
 
@@ -6,16 +6,13 @@ from wwricu.component.database import get_session
 from wwricu.domain.entity import Share
 
 
-async def find(key: str, now: datetime | None = None) -> Share | None:
-    stmt = select(Share).where(Share.key == key)
-    if now is not None:
-        stmt = stmt.where(Share.expire_time > now)
+async def find(key: str) -> Share | None:
     async with get_session() as s:
-        return await s.scalar(stmt)
+        return await s.scalar(select(Share).where(Share.key == key))
 
 
-async def list_active(now: datetime) -> list[Share]:
-    stmt = select(Share).where(Share.expire_time > now).order_by(Share.create_time.desc())
+async def list_all() -> list[Share]:
+    stmt = select(Share).order_by(Share.create_time.desc())
     async with get_session() as s:
         return list(await s.scalars(stmt))
 
@@ -30,8 +27,7 @@ async def wipe_text(key: str) -> bool:
         return (await s.execute(stmt)).first() is not None
 
 
-async def find_all_dead() -> list[Share]:
-    before = datetime.now() - timedelta(days=7)
-    stmt = select(Share).where(Share.expire_time <= before)
+async def find_all_dead(now: datetime) -> list[Share]:
+    stmt = select(Share).where(Share.expire_time <= now)
     async with get_session() as s:
         return list(await s.scalars(stmt))

@@ -7,43 +7,71 @@ from loguru import logger as log
 from wwricu.component.storage import storage
 from wwricu.config import env
 from wwricu.database import common_db, share_db
-from wwricu.domain.constant import ObjectPrefix, TimeConst
+from wwricu.domain.common import UploadTicketVO
+from wwricu.domain.constant import HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareCompleteRO, ShareRO, ShareUploadVO
-from wwricu.service.common import hash_password
+from wwricu.domain.share import ShareReadVO, ShareRO
+from wwricu.service.common import hash_password, verify_password
 
 
-async def create(request: ShareRO) -> ShareUploadVO:
-    key = secrets.token_urlsafe(6)
-    payload = request.model_dump(exclude={'expire_seconds', 'password'})
+async def create(request: ShareRO) -> UploadTicketVO:
+    if request.size is None and request.content is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILE_OR_TEXT_REQUIRED)
+    if request.size is not None and request.filename is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILENAME_REQUIRED)
+    key = secrets.token_hex(4)
     share = Share(
         key=key,
+        filename=request.filename,
+        size=request.size,
+        content=request.content,
+        delete_on_read=request.delete_on_read,
+        encrypted=request.encrypted,
         password=await hash_password(request.password) if request.password else None,
-        expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0),
-        **payload
+        expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0)
+        if request.expire_seconds is not None else None
     )
     await common_db.insert(share)
-    upload_id = None
-    part_size = None
-    part_urls: list[str] = []
-    if request.size is not None:
-        object_key = f'{ObjectPrefix.FILE}/{key}'
-        upload = await storage.create_multipart_upload(object_key)
-        upload_id = upload.UploadId
-        part_size = 64 * 1024 * 1024
-        expires = 7 * TimeConst.ONE_DAY_SECONDS
-        part_urls = [
-            storage.generate_part_url(object_key, upload_id, number, min(part_size, request.size - offset), expires)
-            for number, offset in enumerate(range(0, request.size, part_size), 1)
-        ]
     log.info(f'share created key={key} file={request.size is not None} text={request.content is not None} expire_seconds={request.expire_seconds}')
-    return ShareUploadVO(key=key, upload_id=upload_id, part_size=part_size, part_urls=part_urls)
+    return UploadTicketVO(
+        key=key,
+        put_url=storage.generate_put_url(
+            f'{ObjectPrefix.FILE}/{key}',
+            request.size,
+            min(7 * TimeConst.ONE_DAY_SECONDS, request.expire_seconds or 7 * TimeConst.ONE_DAY_SECONDS)
+        )
+        if request.size is not None else None
+    )
 
 
-async def complete_upload(key: str, request: ShareCompleteRO):
-    if await share_db.find(key) is None:
+async def read(key: str, password: str | None = None) -> ShareReadVO:
+    now = datetime.now()
+    if (share := await share_db.find(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await storage.complete_multipart_upload(f'{ObjectPrefix.FILE}/{key}', request.upload_id, request.etags)
+    if share.password is not None and (password is None or not await verify_password(password, share.password)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    result = ShareReadVO.model_validate(share)
+    if share.expire_time is not None and share.expire_time <= now:
+        result.content = None
+        return result
+    if share.delete_on_read and result.content is not None and not await share_db.wipe_text(key):
+        result.content = None
+    ttl = TimeConst.ONE_HOUR_SECONDS if share.expire_time is None else max(1, min(TimeConst.ONE_HOUR_SECONDS, int((share.expire_time - now).total_seconds())))
+    if share.filename is not None:
+        result.url = storage.generate_get_url(f'{ObjectPrefix.FILE}/{share.key}', expires=ttl, filename=share.filename)
+    return result
+
+
+async def admin_read(key: str) -> ShareReadVO:
+    now = datetime.now()
+    if (share := await share_db.find(key)) is None or (share.expire_time is not None and share.expire_time <= now):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    result = ShareReadVO.model_validate(share)
+    ttl = TimeConst.ONE_HOUR_SECONDS if share.expire_time is None else max(1, min(TimeConst.ONE_HOUR_SECONDS, int((share.expire_time - now).total_seconds())))
+    if share.filename is not None:
+        result.url = storage.generate_get_url(f'{ObjectPrefix.FILE}/{share.key}', expires=ttl, filename=share.filename)
+    return result
 
 
 async def delete(key: str):
@@ -57,9 +85,9 @@ async def delete(key: str):
 async def delete_dead():
     if env.is_dev:
         return
-    all_dead = await share_db.find_all_dead()
-    for dead in all_dead:
-        if dead.filename is not None:
-            await storage.hard_delete(f'{ObjectPrefix.FILE}/{dead.key}')
-        await common_db.hard_delete(Share, dead.id)
-    log.info(f'delete {len(all_dead)} dead shares')
+    dead_shares = await share_db.find_all_dead(datetime.now())
+    for share in dead_shares:
+        if share.filename is not None:
+            await storage.hard_delete(f'{ObjectPrefix.FILE}/{share.key}')
+        await common_db.hard_delete(Share, share.id)
+    log.info(f'delete {len(dead_shares)} dead shares')

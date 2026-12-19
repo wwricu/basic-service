@@ -6,6 +6,8 @@ class HttpErrorDetail(StrEnum):
     WRONG_PASSWORD = 'Wrong Username or Password'
     WRONG_TOTP = 'Wrong TOTP'
     NEED_TOTP = 'Please input TOTP'
+    FILE_OR_TEXT_REQUIRED = 'File or text is required'
+    FILENAME_REQUIRED = 'Filename is required with size'
 
 
 class CommonConst(StrEnum):

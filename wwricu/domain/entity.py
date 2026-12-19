@@ -74,14 +74,10 @@ class Share(Base):
     delete_on_read: Mapped[bool] = mapped_column(Boolean, default=True)
     encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     password: Mapped[str | None] = mapped_column(String, nullable=True)
-    expire_time: Mapped[datetime] = mapped_column(DateTime)
+    expire_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
-    def has_text(self) -> bool:
-        return self.content is not None
-
-    @property
-    def has_password(self) -> bool:
+    def password_protected(self) -> bool:
         return self.password is not None
 
 
