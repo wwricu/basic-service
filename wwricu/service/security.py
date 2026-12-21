@@ -10,7 +10,7 @@ from loguru import logger as log
 
 from wwricu.component.cache import session_cache, sys_cache
 from wwricu.config import app_config, env
-from wwricu.domain.common import LoginRO, LoginVO, SessionVO
+from wwricu.domain.common import AccountVO, LoginRO, LoginVO, SessionVO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
 from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
 from wwricu.service.common import get_config, verify_password
@@ -95,13 +95,23 @@ async def login(session_id: str, response: Response):
 
 
 async def verify_credentials(request: LoginRO) -> bool:
-    username = await get_config(ConfigKeyEnum.USERNAME)
+    username = await get_username()
     password = await get_config(ConfigKeyEnum.PASSWORD)
-    if not username:
-        username = app_config.security.username
     if not password:
         password = app_config.security.password
     return await verify_password(request.password, password) and request.username == username
+
+
+async def get_username() -> str:
+    return await get_config(ConfigKeyEnum.USERNAME) or app_config.security.username
+
+
+async def get_account() -> AccountVO:
+    return AccountVO(
+        username=await get_username(),
+        totp_enforced=await get_config(ConfigKeyEnum.TOTP_ENFORCE) is not None,
+        sessions=await list_sessions()
+    )
 
 
 async def logout(request: Request, response: Response):

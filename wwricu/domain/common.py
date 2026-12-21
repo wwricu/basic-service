@@ -66,3 +66,9 @@ class SessionVO(BaseModel):
     ua: str = ''
     last_active: datetime = Field(default_factory=datetime.now)
     issue_time: int = Field(default_factory=lambda: int(time.time()))
+
+
+class AccountVO(BaseModel):
+    username: str
+    totp_enforced: bool
+    sessions: list[SessionVO] = Field(default_factory=list)
