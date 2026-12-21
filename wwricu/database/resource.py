@@ -46,3 +46,9 @@ async def find_deleted() -> list[PostResource]:
     stmt = select(PostResource).where(PostResource.deleted == True)
     async with get_session() as s:
         return list((await s.scalars(stmt)).all())
+
+
+async def find_all_keys() -> set[str]:
+    stmt = select(PostResource.key)
+    async with get_session() as s:
+        return set((await s.scalars(stmt)).all())

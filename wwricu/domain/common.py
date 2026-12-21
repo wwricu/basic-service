@@ -12,9 +12,14 @@ class BaseModel(PydanticBaseModel):
 
 
 class LoginRO(BaseModel):
-    username: str = ''
-    password: str = ''
+    username: str = Field(min_length=3, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
+    password: str = Field(min_length=8, max_length=64, pattern=r'^[\x21-\x7e]+$')
     totp: str | None = None
+
+
+class PageRequestRO(BaseModel):
+    page_index: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)
 
 
 class PageVO[T](BaseModel):
@@ -24,11 +29,9 @@ class PageVO[T](BaseModel):
     data: list[T] = Field(default_factory=list)
 
 
-class FileUploadVO(BaseModel):
-    id: int
-    name: str | None = None
+class UploadTicketVO(BaseModel):
     key: str
-    location: str
+    put_url: str | None = None
 
 
 class SiteVO(BaseModel):

@@ -39,8 +39,6 @@ class SecurityConfig(BaseModel):
 
 
 class Config(BaseSettings):
-    max_upload_size: int = 10 * 1024 * 1024
-
     storage: StorageConfig
     database: DatabaseConfig
     security: SecurityConfig
