@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from loguru import logger as log
 
-from wwricu.domain.common import AccountVO, LoginRO, LoginVO
+from wwricu.domain.common import LoginRO, LoginVO, SessionVO
 from wwricu.domain.constant import CommonConst, ObjectPrefix
 from wwricu.domain.enum import PostStatusEnum
 from wwricu.service import post_service, security_service
@@ -21,9 +21,9 @@ async def logout_api(request: Request, response: Response):
     await security_service.logout(request, response)
 
 
-@common_api.get('/info', dependencies=[Depends(security_service.require_admin)], response_model=AccountVO)
-async def info_api() -> AccountVO:
-    return await security_service.get_account()
+@common_api.get('/info', dependencies=[Depends(security_service.require_admin)], response_model=list[SessionVO])
+async def info_api() -> list[SessionVO]:
+    return await security_service.list_sessions()
 
 
 @image_api.get(f'/{ObjectPrefix.POST}/{{post_id}}/{{key}}')
