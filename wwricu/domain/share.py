@@ -26,7 +26,6 @@ class ShareBaseVO(BaseModel):
 class ShareInfoVO(ShareBaseVO):
     key: str
     has_password: bool = False
-    has_text: bool = False
     create_time: datetime
 
 

@@ -14,18 +14,16 @@ async def find(key: str) -> Share | None:
 
 
 async def page_list(page_index: int, page_size: int) -> list[ShareInfoVO]:
-    stmt = select(
-        Share, Share.text.is_not(None)).options(
+    stmt = select(Share).options(
         defer(Share.text, raiseload=True)).order_by(
         Share.create_time.desc(), Share.id.desc()).limit(
         page_size).offset(
         (page_index - 1) * page_size)
     result = []
     async with get_session() as s:
-        for row, has_text in (await s.execute(stmt)).all():
-            info = ShareInfoVO.model_validate(row)
-            info.has_password = row.password is not None
-            info.has_text = has_text
+        for share in await s.scalars(stmt):
+            info = ShareInfoVO.model_validate(share)
+            info.has_password = share.password is not None
             result.append(info)
     return result
 
