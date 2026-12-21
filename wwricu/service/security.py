@@ -10,43 +10,62 @@ from loguru import logger as log
 
 from wwricu.component.cache import session_cache, sys_cache
 from wwricu.config import app_config, env
-from wwricu.domain.common import LoginRO, LoginVO, SessionVO
-from wwricu.domain.constant import CommonConst, HttpErrorDetail, TimeConst
-from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
+from wwricu.domain.common import LoginRO, SessionVO
+from wwricu.domain.constant import CacheKey, CommonConst, HttpErrorDetail, TimeConst
+from wwricu.domain.enum import ConfigKeyEnum, LoginStatusEnum
 from wwricu.service.common import get_config, verify_password
 
 
-async def authenticate(login_request: LoginRO, request: Request, response: Response) -> LoginVO:
+def login_failure_limit(func):
+    async def wrapper(login_request, request, response):
+        key = CacheKey.LOGIN_FAIL.format(login_request.username)
+        count = await sys_cache.get(key) or 0
+        if count >= app_config.security.login_max_failures:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, HttpErrorDetail.TOO_MANY_ATTEMPTS)
+        try:
+            if (result := await func(login_request, request, response)) == LoginStatusEnum.OK:
+                await sys_cache.delete(key)
+            return result
+        except Exception:
+            await sys_cache.set(key, count + 1, second=app_config.security.login_lock_seconds)
+            raise
+    return wrapper
+
+
+@login_failure_limit
+async def authenticate(login_request: LoginRO, request: Request, response: Response) -> LoginStatusEnum:
     session_id = uuid.uuid4().hex
     session_2fa_id = request.cookies.get(CommonConst.SESSION_ID_2FA)
+    session_2fa_key = CacheKey.NEED_2FA.format(session_2fa_id)
 
     secret = await get_config(ConfigKeyEnum.TOTP_SECRET)
     enforce = await get_config(ConfigKeyEnum.TOTP_ENFORCE)
 
     if session_2fa_id and (enforce is None or not login_request.totp):
-        await sys_cache.delete(session_2fa_id)
+        await sys_cache.delete(session_2fa_key)
         response.delete_cookie(CommonConst.SESSION_ID_2FA)
-    elif session_2fa_id and enforce is not None and secret and login_request.totp and await sys_cache.get(session_2fa_id):
+    elif session_2fa_id and enforce is not None and secret and login_request.totp and await sys_cache.get(session_2fa_key) == login_request.username:
         if not pyotp.TOTP(secret).verify(login_request.totp, valid_window=1):
             log.warning(f'{login_request.username} wrong totp')
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_TOTP)
-        await sys_cache.delete(session_2fa_id)
+        await sys_cache.delete(session_2fa_key)
         response.delete_cookie(CommonConst.SESSION_ID_2FA)
-        await login(session_id, response)
-        return LoginVO()
+        await login(session_id, response, login_request.trust)
+        return LoginStatusEnum.OK
 
-    if not await verify_credentials(login_request):
+    username = await get_config(ConfigKeyEnum.USERNAME) or app_config.security.username
+    password = await get_config(ConfigKeyEnum.PASSWORD) or app_config.security.password
+    if not await verify_password(login_request.password, password) or login_request.username != username:
         log.warning(f'{login_request.username} login failure')
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_PASSWORD)
 
     if enforce is not None:
-        await sys_cache.set(session_id, True, TimeConst.TOTP_EXPIRATION)
+        await sys_cache.set(CacheKey.NEED_2FA.format(session_id), username, TimeConst.TOTP_EXPIRATION)
         response.set_cookie(CommonConst.SESSION_ID_2FA, session_id, max_age=TimeConst.TOTP_EXPIRATION, secure=True, httponly=True, samesite='strict')
-        response.status_code = status.HTTP_401_UNAUTHORIZED
-        return LoginVO(detail=HttpErrorDetail.NEED_TOTP)
+        return LoginStatusEnum.NEED_TOTP
 
-    await login(session_id, response)
-    return LoginVO()
+    await login(session_id, response, login_request.trust)
+    return LoginStatusEnum.OK
 
 
 async def require_admin(request: Request, response: Response):
@@ -55,9 +74,6 @@ async def require_admin(request: Request, response: Response):
 
 
 async def is_admin(request: Request, response: Response) -> bool:
-    if env.is_dev:
-        return True
-
     session_id = request.cookies.get(CommonConst.SESSION_ID)
     cookie_sign = request.cookies.get(CommonConst.COOKIE_SIGN)
     if session_id is None or cookie_sign is None:
@@ -71,9 +87,10 @@ async def is_admin(request: Request, response: Response) -> bool:
     now = datetime.now()
     session.last_active = now
     session.ua = request.headers.get('user-agent', '')
-    if session.issue_time + TimeConst.ONE_DAY_SECONDS < now.timestamp():
+    # only trusted devices slide: an untrusted cookie keeps counting down to force re-login
+    if session.trust and session.issue_time + TimeConst.ONE_DAY_SECONDS < now.timestamp():
         session.issue_time = int(now.timestamp())
-        await login(session_id, response)
+        await login(session_id, response, session.trust)
     return True
 
 
@@ -81,27 +98,19 @@ def hmac_sign(plain: str) -> str:
     return hmac.new(base64.b64decode(app_config.security.secret_key), plain.encode(), hashlib.sha256).hexdigest()
 
 
-async def login(session_id: str, response: Response):
+async def login(session_id: str, response: Response, trust: bool = False):
     # reuse the stored record so fields the caller just refreshed survive renewal
     session: SessionVO = await session_cache.get(session_id) or SessionVO(id=session_id)
-    await session_cache.set(session_id, session, TimeConst.COOKIE_MAX_AGE)
-    login_sessions = await session_cache.get(CacheKeyEnum.SESSION_IDS) or []
+    session.trust = trust
+    max_age = TimeConst.ONE_YEAR_SECONDS if session.trust else 7 * TimeConst.ONE_DAY_SECONDS
+    await session_cache.set(session_id, session, max_age)
+    login_sessions = await session_cache.get(CacheKey.SESSION_IDS) or []
     if session_id not in login_sessions:
         login_sessions = [sid for sid in login_sessions if await session_cache.get(sid) is not None]
         login_sessions.append(session_id)
-        await session_cache.set(CacheKeyEnum.SESSION_IDS, login_sessions, 0)
-    response.set_cookie(CommonConst.SESSION_ID, session_id, TimeConst.COOKIE_MAX_AGE, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
-    response.set_cookie(CommonConst.COOKIE_SIGN, hmac_sign(session_id), TimeConst.COOKIE_MAX_AGE, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
-
-
-async def verify_credentials(request: LoginRO) -> bool:
-    username = await get_config(ConfigKeyEnum.USERNAME)
-    password = await get_config(ConfigKeyEnum.PASSWORD)
-    if not username:
-        username = app_config.security.username
-    if not password:
-        password = app_config.security.password
-    return await verify_password(request.password, password) and request.username == username
+        await session_cache.set(CacheKey.SESSION_IDS, login_sessions, None)
+    response.set_cookie(CommonConst.SESSION_ID, session_id, max_age, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
+    response.set_cookie(CommonConst.COOKIE_SIGN, hmac_sign(session_id), max_age, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
 
 
 async def logout(request: Request, response: Response):
@@ -115,6 +124,6 @@ async def logout(request: Request, response: Response):
 async def list_sessions() -> list[SessionVO]:
     return [
         session
-        for sid in await session_cache.get(CacheKeyEnum.SESSION_IDS) or []
+        for sid in await session_cache.get(CacheKey.SESSION_IDS) or []
         if (session := await session_cache.get(sid)) is not None
     ]

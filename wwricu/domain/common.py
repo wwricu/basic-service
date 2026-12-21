@@ -4,7 +4,8 @@ from datetime import datetime
 from pydantic import BaseModel as PydanticBaseModel
 from pydantic import ConfigDict, Field
 
-from wwricu.domain.enum import EntityTypeEnum
+from wwricu.domain.constant import CommonConst
+from wwricu.domain.enum import EntityTypeEnum, ManageCommandEnum
 
 
 class BaseModel(PydanticBaseModel):
@@ -12,13 +13,14 @@ class BaseModel(PydanticBaseModel):
 
 
 class LoginRO(BaseModel):
-    username: str = Field(min_length=3, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
-    password: str = Field(min_length=8, max_length=64, pattern=r'^[\x21-\x7e]+$')
+    username: str = Field(pattern=CommonConst.USERNAME_PATTERN)
+    password: str = Field(pattern=CommonConst.PASSWORD_PATTERN)
     totp: str | None = None
+    trust: bool = False
 
 
 class PageRequestRO(BaseModel):
-    page_index: int = Field(ge=1)
+    page_index: int = Field(ge=1, le=10000)
     page_size: int = Field(ge=1, le=100)
 
 
@@ -29,11 +31,6 @@ class PageVO[T](BaseModel):
     data: list[T] = Field(default_factory=list)
 
 
-class UploadTicketVO(BaseModel):
-    key: str
-    put_url: str | None = None
-
-
 class SiteVO(BaseModel):
     title: str
     tagline: str
@@ -41,6 +38,11 @@ class SiteVO(BaseModel):
     post_count: int
     category_count: int
     tag_count: int
+
+
+class ManageCommandRO(BaseModel):
+    command: ManageCommandEnum
+    value: str
 
 
 class TrashBinRO(BaseModel):
@@ -57,12 +59,9 @@ class TrashBinVO(BaseModel):
     delete_time: datetime
 
 
-class LoginVO(BaseModel):
-    detail: str | None = None
-
-
 class SessionVO(BaseModel):
     id: str
     ua: str = ''
+    trust: bool = False
     last_active: datetime = Field(default_factory=datetime.now)
     issue_time: int = Field(default_factory=lambda: int(time.time()))

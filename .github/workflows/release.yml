@@ -5,6 +5,9 @@ on:
       - release
       - master
   workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   github:
     runs-on: ubuntu-latest

@@ -9,35 +9,34 @@ from datetime import datetime
 from pathlib import Path
 
 import bcrypt
-from anyio import open_file
 from loguru import logger as log
 
-from wwricu.component import database as database_manager
 from wwricu.component.cache import sys_cache
+from wwricu.component.database import db
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
 from wwricu.database import conf_db
 from wwricu.domain.common import SiteVO
-from wwricu.domain.constant import ObjectPrefix
-from wwricu.domain.enum import CacheKeyEnum, ConfigKeyEnum
+from wwricu.domain.constant import CacheKey, ObjectPrefix
+from wwricu.domain.enum import ConfigKeyEnum
 
 
 async def set_config(key: ConfigKeyEnum, value: str):
     await conf_db.upsert(key, value)
-    await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
+    await sys_cache.delete(CacheKey.CONFIG.format(key=key))
 
 
 async def delete_config(keys: list[ConfigKeyEnum]):
     await conf_db.remove(keys)
     for key in keys:
-        await sys_cache.delete(CacheKeyEnum.CONFIG.format(key=key))
+        await sys_cache.delete(CacheKey.CONFIG.format(key=key))
 
 
 async def get_config(key: ConfigKeyEnum) -> str | None:
-    if (value := await sys_cache.get(CacheKeyEnum.CONFIG.format(key=key))) is not None:
+    if (value := await sys_cache.get(CacheKey.CONFIG.format(key=key))) is not None:
         return value
     if (value := await conf_db.get(key)) is not None:
-        await sys_cache.set(CacheKeyEnum.CONFIG.format(key=key), value)
+        await sys_cache.set(CacheKey.CONFIG.format(key=key), value)
     return value
 
 
@@ -46,9 +45,9 @@ async def get_site() -> SiteVO:
         title=await get_config(ConfigKeyEnum.SITE_TITLE) or '',
         tagline=await get_config(ConfigKeyEnum.SITE_TAGLINE) or '',
         content=await get_config(ConfigKeyEnum.ABOUT_CONTENT) or '',
-        post_count=await sys_cache.get(CacheKeyEnum.POST_COUNT) or 0,
-        category_count=await sys_cache.get(CacheKeyEnum.CATEGORY_COUNT) or 0,
-        tag_count=await sys_cache.get(CacheKeyEnum.TAG_COUNT) or 0
+        post_count=await sys_cache.get(CacheKey.POST_COUNT) or 0,
+        category_count=await sys_cache.get(CacheKey.CATEGORY_COUNT) or 0,
+        tag_count=await sys_cache.get(CacheKey.TAG_COUNT) or 0
     )
 
 
@@ -66,8 +65,7 @@ async def download_database(path: str = app_config.database.name):
     if not (data := await storage.get(app_config.database.name)):
         raise FileNotFoundError(f'Cloud database {app_config.database.name} not found')
     log.info(f'Download database as {path}')
-    async with await open_file(path, mode='wb+') as f:
-        await f.write(data)
+    Path(path).write_bytes(data)
 
 
 def lock_database(func: Callable) -> Callable:
@@ -90,11 +88,11 @@ async def backup_database():
 async def upload_database(key: str = app_config.database.name):
     if env.is_dev:
         return
-    await database_manager.backup(backup_path := uuid.uuid4().hex)
+    backup_path = uuid.uuid4().hex
     try:
-        async with await open_file(backup_path, mode='rb') as f:
-            await storage.put(key, await f.read())
-            log.info(f'Upload database to {key} success')
+        await db.backup(backup_path)
+        await storage.put(key, Path(backup_path).read_bytes())
+        log.info(f'Upload database to {key} success')
     finally:
         Path(backup_path).unlink(missing_ok=True)
 
@@ -106,7 +104,7 @@ async def restore_database():
     file = Path(backup_path := uuid.uuid4().hex)
     try:
         await download_database(backup_path)
-        await database_manager.close()
+        await db.close()
         file.replace(app_config.database.name)
     finally:
         file.unlink(missing_ok=True)

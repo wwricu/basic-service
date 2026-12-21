@@ -3,11 +3,20 @@ from urllib.parse import quote
 
 import boto3
 from mypy_boto3_s3 import S3Client
-from mypy_boto3_s3.type_defs import CopySourceTypeDef, GetObjectRequestTypeDef, PutObjectRequestTypeDef
+from mypy_boto3_s3.type_defs import (
+    CopySourceTypeDef,
+    GetObjectRequestTypeDef,
+    PutObjectRequestTypeDef,
+)
 
 from wwricu.config import StorageConfig, app_config, env
 from wwricu.domain.constant import ObjectPrefix
-from wwricu.domain.third import AWSS3ListResponse, AWSS3Object, AWSS3Response, CloudflareConst
+from wwricu.domain.third import (
+    AWSS3ListResponse,
+    AWSS3Object,
+    AWSS3Response,
+    CloudflareConst,
+)
 
 
 class R2Storage:

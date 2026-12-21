@@ -27,7 +27,7 @@ def delete_tag(tag_id: int):
 
 def cleanup_post_and_tags(post_id: int, tag_id: int, category_id: int):
     # /admin/post/delete refuses a published post, so revoke first or the post stays live in the database.
-    client.post(f'/admin/post/status/{post_id}', json={'status': PostStatusEnum.DRAFT})
+    client.post(f'/admin/post/status/{post_id}/{PostStatusEnum.DRAFT}')
     client.delete(f'/admin/post/delete/{post_id}')
     delete_tag(tag_id)
     delete_tag(category_id)

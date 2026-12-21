@@ -1,4 +1,3 @@
-import json
 import sqlite3
 
 import pyotp
@@ -44,15 +43,14 @@ def _trashed_post_ids() -> list[int]:
     return [item['id'] for item in response.json() if item['type'] == EntityTypeEnum.BLOG_POST]
 
 
-def test_set_login_and_reset_clears_both_rows():
+def test_set_login_credentials():
     credentials = {'username': 'command_user', 'password': 'Command#12345'}
-    assert _command(ManageCommandEnum.SET_LOGIN, json.dumps(credentials)).status_code == status.HTTP_200_OK
+    assert _command(ManageCommandEnum.SET_USERNAME, credentials['username']).status_code == status.HTTP_200_OK
+    assert _command(ManageCommandEnum.SET_PASSWORD, credentials['password']).status_code == status.HTTP_200_OK
+    assert _command(ManageCommandEnum.SET_USERNAME, 'x').status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
     assert _read(ConfigKeyEnum.USERNAME).json() == 'command_user'
     assert {ConfigKeyEnum.USERNAME, ConfigKeyEnum.PASSWORD} <= _config_keys()
     assert client.post('/admin/login', json=credentials).status_code == status.HTTP_200_OK
-
-    assert _command(ManageCommandEnum.RESET_LOGIN).status_code == status.HTTP_200_OK
-    assert not ({ConfigKeyEnum.USERNAME, ConfigKeyEnum.PASSWORD} & _config_keys())
 
 
 def test_totp_enroll_confirm_and_disable():

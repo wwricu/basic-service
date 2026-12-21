@@ -1,8 +1,15 @@
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Depends
 
 from wwricu.domain.common import PageVO
 from wwricu.domain.enum import PostStatusEnum
-from wwricu.domain.post import PostDetailVO, PostFileUploadVO, PostPreviewVO, PostRequestRO, PostUpdateRO, PostUploadRO
+from wwricu.domain.post import (
+    PostDetailVO,
+    PostFileUploadVO,
+    PostPreviewVO,
+    PostRequestRO,
+    PostUpdateRO,
+    PostUploadRO,
+)
 from wwricu.service import post_service, security_service
 
 post_api = APIRouter(prefix='/post', dependencies=[Depends(security_service.require_admin)])
@@ -15,7 +22,8 @@ async def create_post_api() -> PostDetailVO:
 
 @post_api.post('/all', response_model=PageVO[PostPreviewVO])
 async def get_posts(post: PostRequestRO) -> PageVO[PostPreviewVO]:
-    query = await post_service.build_query(post)
+    if (query := await post_service.build_query(post)) is None:
+        return PageVO(page_index=post.page_index, page_size=post.page_size, count=0)
     return await post_service.list_by_query(query)
 
 
@@ -29,8 +37,8 @@ async def update_post_api(post_update: PostUpdateRO) -> PostDetailVO:
     return await post_service.update(post_update)
 
 
-@post_api.post('/status/{post_id}', dependencies=[Depends(post_service.refresh_after_change)], response_model=None)
-async def update_post_status_api(post_id: int, status: PostStatusEnum = Body(embed=True)):
+@post_api.post('/status/{post_id}/{status}', dependencies=[Depends(post_service.refresh_after_change)], response_model=None)
+async def update_post_status_api(post_id: int, status: PostStatusEnum):
     await post_service.update_status(post_id, status=status)
 
 

@@ -55,11 +55,13 @@ class LocalCache:
         self.data.move_to_end(key)
         return self.data[key]
 
-    async def set(self, key: str | None, value: Any, second: int = TimeConst.CACHE_EXPIRATION):
+    async def set(self, key: str | None, value: Any, second: int | None = TimeConst.CACHE_EXPIRATION):
         if not isinstance(key, str):
             raise KeyError(key)
 
-        if second > 0:
+        if second is None:
+            self.expiration.pop(key, None)
+        else:
             self.expiration[key] = int(time.time()) + second
         self.data[key] = value
         self.data.move_to_end(key)
@@ -115,7 +117,7 @@ class LocalCache:
 class Cache[T](Protocol):
     async def get(self, key: str | None) -> T | None:...
 
-    async def set(self, key: str | None, value: T, second: int = TimeConst.CACHE_EXPIRATION):...
+    async def set(self, key: str | None, value: T, second: int | None = TimeConst.CACHE_EXPIRATION):...
 
     async def delete(self, key: str | None):...
 
