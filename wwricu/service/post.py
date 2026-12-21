@@ -15,15 +15,15 @@ from wwricu.database import common_db, post_db, res_db, tag_db
 from wwricu.domain.common import PageVO, TrashBinRO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import BlogPost, EntityRelation, PostResource, PostTag
-from wwricu.domain.enum import CacheKeyEnum, PostResourceTypeEnum, PostStatusEnum, RelationTypeEnum, TagTypeEnum
+from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, RelationTypeEnum, TagTypeEnum
 from wwricu.domain.post import PostDetailVO, PostFileUploadVO, PostPreviewVO, PostQueryDTO, PostRequestRO, PostResourceVO, PostSearchVO, PostUpdateRO, PostUploadRO
 from wwricu.domain.tag import TagQueryDTO, TagUpdateDTO, TagVO
 
 
-async def build_query(post: PostRequestRO, *, public: bool = False) -> PostQueryDTO:
+async def build_query(post: PostRequestRO) -> PostQueryDTO:
     query = PostQueryDTO(
-        status=PostStatusEnum.PUBLISHED if public else post.status,
-        deleted=False if public else post.deleted,
+        status=post.status,
+        deleted=post.deleted,
         page_size=post.page_size,
         page_index=post.page_index,
         post_ids=await post_db.find_by_ids_by_tags(post.tag_list) if post.tag_list else None
@@ -53,7 +53,9 @@ async def list_published(request: PostRequestRO) -> PageVO[PostPreviewVO]:
     )
     if (cached := await query_cache.get(cache_key)) is not None:
         return cached
-    response = await list_by_query(await build_query(request, public=True))
+    request.status = PostStatusEnum.PUBLISHED
+    request.deleted = False
+    response = await list_by_query(await build_query(request))
     await query_cache.set(cache_key, response)
     return response
 
@@ -63,7 +65,7 @@ async def get_detail(blog_post: BlogPost | None) -> PostDetailVO:
         raise ValueError
     category = await tag_db.find_category(category_id=blog_post.category_id)
     tags = await get_tags(blog_post)
-    cover = await res_db.find_by_id(blog_post.cover_id, PostResourceTypeEnum.COVER_IMAGE)
+    cover = await res_db.find_by_id(blog_post.cover_id)
     post_detail = PostDetailVO.model_validate(blog_post)
     post_detail.tag_list = list(map(TagVO.model_validate, tags))
 
@@ -71,6 +73,7 @@ async def get_detail(blog_post: BlogPost | None) -> PostDetailVO:
         post_detail.category = TagVO.model_validate(category)
     if cover is not None:
         post_detail.cover = PostResourceVO.model_validate(cover)
+        post_detail.cover.url = image_url(cover.key)
     return post_detail
 
 
@@ -91,7 +94,7 @@ async def get_published_detail(post_id: int) -> PostDetailVO:
     if cached_post := await post_cache.get(cache_key):
         return await get_detail(cached_post)
     if (post := await post_db.find_published(post_id)) is None:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
     await post_cache.set(cache_key, post)
     return await get_detail(post)
 
@@ -117,6 +120,7 @@ async def get_preview(post_list: list[BlogPost]) -> list[PostPreviewVO]:
             detail.category = TagVO.model_validate(category)
         if cover := covers.get(post.id):
             detail.cover = PostResourceVO.model_validate(cover)
+            detail.cover.url = image_url(cover.key)
         return detail
 
     return list(map(generator, post_list))
@@ -125,7 +129,7 @@ async def get_preview(post_list: list[BlogPost]) -> list[PostPreviewVO]:
 @transaction
 async def update(new_post: PostUpdateRO) -> PostDetailVO:
     if (post := await post_db.find_by_id(new_post.id)) is None:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
 
     resources = await res_db.find_by_post_id(post.id)
     soup = BeautifulSoup(new_post.content, CommonConst.HTML_PARSER)
@@ -156,7 +160,7 @@ async def update(new_post: PostUpdateRO) -> PostDetailVO:
 @transaction
 async def update_status(post_id: int, status: PostStatusEnum):
     if (blog_post := await post_db.find_by_id(post_id)) is None:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
 
     tag_update = TagUpdateDTO(
         category_id=blog_post.category_id,
@@ -192,11 +196,11 @@ async def update_category(post: BlogPost, tag_update: TagUpdateDTO):
 
 
 async def batch_get_category(post_list: list[BlogPost]) -> dict[int, PostTag]:
-    if not (category_ids := [post.category_id for post in post_list if post.category_id]):
+    if not (category_ids := [post.category_id for post in post_list if post.category_id is not None]):
         return {}
     categories = await tag_db.find_by_criteria(TagQueryDTO(tag_ids=category_ids, type=TagTypeEnum.POST_CAT))
     category_dict = {cat.id: cat for cat in categories}
-    return {post.id: tag for post in post_list if (tag := category_dict.get(post.category_id or 0))}
+    return {post.id: tag for post in post_list if (tag := category_dict.get(post.category_id or 0)) is not None}
 
 
 def image_url(key: str) -> str:
@@ -213,11 +217,11 @@ async def get_image_url(key: str) -> str:
 
 async def create_upload(request: PostUploadRO) -> PostFileUploadVO:
     if (post := await post_db.find_by_id(request.post_id)) is None:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
 
     key = f'{ObjectPrefix.POST}/{post.id}/{uuid.uuid4().hex}'
     url = image_url(key)
-    resource = PostResource(name=request.filename, key=key, type=request.file_type, post_id=post.id, url=url)
+    resource = PostResource(name=request.filename, key=key, post_id=post.id)
     await common_db.insert(resource)
     log.info(f'create upload {request.filename} to {post.id=} {request.size=} {url=}')
     return PostFileUploadVO(
@@ -232,7 +236,7 @@ async def create_upload(request: PostUploadRO) -> PostFileUploadVO:
 @transaction
 async def process_trash(trash_bin: TrashBinRO):
     if not await post_db.find_by_criteria(PostQueryDTO(post_ids=[trash_bin.id], deleted=True)):
-        raise HTTPException(http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.POST_NOT_FOUND)
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
     if trash_bin.delete:
         resources = await res_db.find_by_post_id(trash_bin.id)
         await res_db.delete_by_keys([res.key for res in resources])
@@ -284,7 +288,6 @@ async def delete_orphan_images():
 
 
 async def refresh_counts():
-    await tag_db.refresh_tag_counts()
     post_count = await post_db.count(PostQueryDTO(status=PostStatusEnum.PUBLISHED))
     category_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_CAT))
     tag_count = await tag_db.count(TagQueryDTO(type=TagTypeEnum.POST_TAG))

@@ -7,14 +7,14 @@ from loguru import logger as log
 from wwricu.component.storage import storage
 from wwricu.config import env
 from wwricu.database import common_db, share_db
-from wwricu.domain.common import PageRequestRO, PageVO, UploadTicketVO
+from wwricu.domain.common import PageRequestRO, PageVO
 from wwricu.domain.constant import HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
-from wwricu.domain.share import ShareInfoVO, ShareReadVO, ShareRO
+from wwricu.domain.share import ShareCreateVO, ShareInfoVO, ShareReadVO, ShareRO
 from wwricu.service.common import hash_password, verify_password
 
 
-async def create(request: ShareRO) -> UploadTicketVO:
+async def create(request: ShareRO) -> ShareCreateVO:
     if request.size is None and request.text is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILE_OR_TEXT_REQUIRED)
     if (request.filename is None) != (request.size is None):
@@ -34,8 +34,8 @@ async def create(request: ShareRO) -> UploadTicketVO:
     await common_db.insert(share)
     log.info(f'share created key={key} file={request.size is not None} text={request.text is not None} expire_seconds={request.expire_seconds}')
     if request.size is None:
-        return UploadTicketVO(key=key)
-    return UploadTicketVO(
+        return ShareCreateVO(key=key)
+    return ShareCreateVO(
         key=key,
         put_url=storage.generate_put_url(
             f'{ObjectPrefix.FILE}/{key}',

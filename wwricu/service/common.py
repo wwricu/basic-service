@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 
 import bcrypt
-from anyio import open_file
 from loguru import logger as log
 
 from wwricu.component import database as database_manager
@@ -66,8 +65,7 @@ async def download_database(path: str = app_config.database.name):
     if not (data := await storage.get(app_config.database.name)):
         raise FileNotFoundError(f'Cloud database {app_config.database.name} not found')
     log.info(f'Download database as {path}')
-    async with await open_file(path, mode='wb+') as f:
-        await f.write(data)
+    Path(path).write_bytes(data)
 
 
 def lock_database(func: Callable) -> Callable:
@@ -92,9 +90,8 @@ async def upload_database(key: str = app_config.database.name):
         return
     await database_manager.backup(backup_path := uuid.uuid4().hex)
     try:
-        async with await open_file(backup_path, mode='rb') as f:
-            await storage.put(key, await f.read())
-            log.info(f'Upload database to {key} success')
+        await storage.put(key, Path(backup_path).read_bytes())
+        log.info(f'Upload database to {key} success')
     finally:
         Path(backup_path).unlink(missing_ok=True)
 

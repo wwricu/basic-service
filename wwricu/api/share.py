@@ -1,15 +1,15 @@
 from fastapi import APIRouter, Body, Depends
 
-from wwricu.domain.common import PageRequestRO, PageVO, UploadTicketVO
-from wwricu.domain.share import ShareInfoVO, ShareReadVO, ShareRO
+from wwricu.domain.common import PageRequestRO, PageVO
+from wwricu.domain.share import ShareCreateVO, ShareInfoVO, ShareReadVO, ShareRO
 from wwricu.service import security_service, share_service
 
 share_api = APIRouter(prefix='/share')
 share_admin_api = APIRouter(prefix='/share', dependencies=[Depends(security_service.require_admin)])
 
 
-@share_api.post('/create', response_model=UploadTicketVO, dependencies=[Depends(security_service.require_admin)])
-async def share_create_api(request: ShareRO) -> UploadTicketVO:
+@share_api.post('/create', response_model=ShareCreateVO, dependencies=[Depends(security_service.require_admin)])
+async def share_create_api(request: ShareRO) -> ShareCreateVO:
     return await share_service.create(request)
 
 

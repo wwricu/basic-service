@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel as PydanticBaseModel
 from pydantic import ConfigDict, Field
 
+from wwricu.domain.constant import CommonConst
 from wwricu.domain.enum import EntityTypeEnum
 
 
@@ -12,9 +13,10 @@ class BaseModel(PydanticBaseModel):
 
 
 class LoginRO(BaseModel):
-    username: str = Field(min_length=3, pattern='^[a-zA-Z][a-zA-Z0-9_]*$')
-    password: str = Field(min_length=8, max_length=64, pattern=r'^[\x21-\x7e]+$')
+    username: str = Field(pattern=CommonConst.USERNAME_PATTERN)
+    password: str = Field(pattern=CommonConst.PASSWORD_PATTERN)
     totp: str | None = None
+    trust: bool = False
 
 
 class PageRequestRO(BaseModel):
@@ -27,11 +29,6 @@ class PageVO[T](BaseModel):
     page_size: int
     count: int
     data: list[T] = Field(default_factory=list)
-
-
-class UploadTicketVO(BaseModel):
-    key: str
-    put_url: str | None = None
 
 
 class SiteVO(BaseModel):
@@ -57,12 +54,9 @@ class TrashBinVO(BaseModel):
     delete_time: datetime
 
 
-class LoginVO(BaseModel):
-    detail: str | None = None
-
-
 class SessionVO(BaseModel):
     id: str
     ua: str = ''
+    trust: bool = False
     last_active: datetime = Field(default_factory=datetime.now)
     issue_time: int = Field(default_factory=lambda: int(time.time()))

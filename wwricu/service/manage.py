@@ -1,20 +1,19 @@
+import re
 import time
 from collections.abc import Awaitable, Callable
 
 import pyotp
 from fastapi import HTTPException, status as http_status
-from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
 
 from wwricu.component.cache import session_cache
-from wwricu.component.database import transaction
 from wwricu.database import post_db, tag_db, res_db
-from wwricu.domain.common import LoginRO, TrashBinVO
-from wwricu.domain.constant import HttpErrorDetail
-from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum, PostResourceTypeEnum
+from wwricu.domain.common import TrashBinVO
+from wwricu.domain.constant import CommonConst, HttpErrorDetail
+from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
 from wwricu.service.common import backup_database, delete_config, get_config, hash_password, restore_database, restart_service, set_config
+from wwricu.service.post import image_url
 
 
 async def list_trash() -> list[TrashBinVO]:
@@ -36,8 +35,8 @@ async def list_trash() -> list[TrashBinVO]:
     deleted_res = [TrashBinVO(
         id=res.id,
         name=res.name,
-        info=res.url,
-        type=EntityTypeEnum.POST_IMAGE if res.type == PostResourceTypeEnum.IMAGE else EntityTypeEnum.POST_COVER,
+        info=image_url(res.key),
+        type=EntityTypeEnum.POST_IMAGE,
         delete_time=res.update_time
     ) for res in await res_db.find_deleted()]
 
@@ -46,14 +45,16 @@ async def list_trash() -> list[TrashBinVO]:
     return result
 
 
-@transaction
-async def set_login(value: str) -> None:
-    try:
-        login = LoginRO.model_validate_json(value)
-    except ValidationError as e:
-        raise RequestValidationError(e.errors())
-    await set_config(ConfigKeyEnum.USERNAME, login.username)
-    await set_config(ConfigKeyEnum.PASSWORD, await hash_password(login.password))
+async def set_username(value: str) -> None:
+    if not re.fullmatch(CommonConst.USERNAME_PATTERN, value):
+        raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=HttpErrorDetail.INVALID_INPUT)
+    await set_config(ConfigKeyEnum.USERNAME, value)
+
+
+async def set_password(value: str) -> None:
+    if not re.fullmatch(CommonConst.PASSWORD_PATTERN, value):
+        raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=HttpErrorDetail.INVALID_INPUT)
+    await set_config(ConfigKeyEnum.PASSWORD, await hash_password(value))
 
 
 async def enroll_totp(_: str) -> str:
@@ -89,7 +90,8 @@ write_commands: dict[ManageCommandEnum, Callable[[str], Awaitable[str | None]]] 
     ManageCommandEnum.SET_ABOUT: lambda value: set_config(ConfigKeyEnum.ABOUT_CONTENT, value),
     ManageCommandEnum.SET_SITE_TITLE: lambda value: set_config(ConfigKeyEnum.SITE_TITLE, value),
     ManageCommandEnum.SET_SITE_TAGLINE: lambda value: set_config(ConfigKeyEnum.SITE_TAGLINE, value),
-    ManageCommandEnum.SET_LOGIN: set_login,
+    ManageCommandEnum.SET_USERNAME: set_username,
+    ManageCommandEnum.SET_PASSWORD: set_password,
     ManageCommandEnum.RESET_LOGIN: lambda value: delete_config([ConfigKeyEnum.USERNAME, ConfigKeyEnum.PASSWORD]),
     ManageCommandEnum.LOGOUT: lambda value: session_cache.delete(value),
     ManageCommandEnum.ENROLL_TOTP: enroll_totp,

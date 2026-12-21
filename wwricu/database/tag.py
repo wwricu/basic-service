@@ -34,31 +34,21 @@ async def count(query: TagQueryDTO) -> int:
         return await s.scalar(count_stmt) or 0
 
 
-async def refresh_tag_counts():
-    published = select(func.count()).select_from(BlogPost).where(
-        BlogPost.deleted == False,
-        BlogPost.status == PostStatusEnum.PUBLISHED
-    )
-    tag_count = published.join(EntityRelation, EntityRelation.src_id == BlogPost.id).where(
-        EntityRelation.dst_id == PostTag.id,
-        EntityRelation.type == RelationTypeEnum.POST_TAG,
-        EntityRelation.deleted == False).correlate(PostTag).scalar_subquery()
-    category_count = published.where(BlogPost.category_id == PostTag.id).correlate(PostTag).scalar_subquery()
-
-    update_tag = update(PostTag).where(
-        PostTag.type == TagTypeEnum.POST_TAG,
-        PostTag.deleted == False,
-        PostTag.count != tag_count
-    ).values(count=tag_count)
-    update_cat = update(PostTag).where(
-        PostTag.type == TagTypeEnum.POST_CAT,
-        PostTag.deleted == False,
-        PostTag.count != category_count
-    ).values(count=category_count)
-
+async def find_published_counts(tag_type: TagTypeEnum) -> dict[int, int]:
+    if tag_type == TagTypeEnum.POST_CAT:
+        stmt = select(BlogPost.category_id, func.count()).where(
+            BlogPost.deleted == False).where(
+            BlogPost.status == PostStatusEnum.PUBLISHED).where(
+            BlogPost.category_id.is_not(None)).group_by(BlogPost.category_id)
+    else:
+        stmt = select(EntityRelation.dst_id, func.count()).join(
+            BlogPost, BlogPost.id == EntityRelation.src_id).where(
+            EntityRelation.deleted == False).where(
+            EntityRelation.type == RelationTypeEnum.POST_TAG).where(
+            BlogPost.deleted == False).where(
+            BlogPost.status == PostStatusEnum.PUBLISHED).group_by(EntityRelation.dst_id)
     async with get_session() as s:
-        await s.execute(update_tag)
-        await s.execute(update_cat)
+        return {tag_id: count for tag_id, count in (await s.execute(stmt)).all() if tag_id is not None}
 
 
 async def find_tags_by_posts(post_list: list[BlogPost]) -> dict[int, list[PostTag]]:

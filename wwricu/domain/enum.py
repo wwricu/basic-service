@@ -11,13 +11,13 @@ class PostStatusEnum(StrEnum):
     DRAFT = 'draft'
 
 
-class PostResourceTypeEnum(StrEnum):
-    IMAGE = 'image'
-    COVER_IMAGE = 'cover'
-
-
 class RelationTypeEnum(StrEnum):
     POST_TAG = 'post_tag'
+
+
+class LoginStatusEnum(StrEnum):
+    OK = 'ok'
+    NEED_TOTP = 'need_totp'
 
 
 class EnvironmentEnum(StrEnum):
@@ -39,7 +39,8 @@ class ManageCommandEnum(StrEnum):
     SET_ABOUT = 'set_about'
     SET_SITE_TITLE = 'set_site_title'
     SET_SITE_TAGLINE = 'set_site_tagline'
-    SET_LOGIN = 'set_login'
+    SET_USERNAME = 'set_username'
+    SET_PASSWORD = 'set_password'
     RESET_LOGIN = 'reset_login'
     ENROLL_TOTP = 'enroll_totp'
     CONFIRM_TOTP = 'confirm_totp'
@@ -67,4 +68,3 @@ class EntityTypeEnum(StrEnum):
     POST_TAG = 'Tag'
     POST_CAT = 'Category'
     POST_IMAGE = 'Image'
-    POST_COVER = 'Cover'

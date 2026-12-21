@@ -14,7 +14,7 @@ async def trash_get_all_api() -> list[TrashBinVO]:
 
 @manage_api.post('/trash/edit', dependencies=[Depends(post_service.refresh_after_change)], response_model=None)
 async def trash_edit_api(trash_bin: TrashBinRO):
-    if trash_bin.type in (EntityTypeEnum.POST_IMAGE, EntityTypeEnum.POST_COVER):
+    if trash_bin.type == EntityTypeEnum.POST_IMAGE:
         await post_service.process_resource_trash(trash_bin)
         return
     if trash_bin.type == EntityTypeEnum.BLOG_POST:

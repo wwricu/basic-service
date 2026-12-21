@@ -16,6 +16,11 @@ class ShareRO(BaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
 
 
+class ShareCreateVO(BaseModel):
+    key: str
+    put_url: str | None = None
+
+
 class ShareBaseVO(BaseModel):
     filename: str | None = None
     size: int | None = None

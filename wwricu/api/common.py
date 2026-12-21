@@ -2,17 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from loguru import logger as log
 
-from wwricu.domain.common import LoginRO, LoginVO, SessionVO
+from wwricu.domain.common import LoginRO, SessionVO
 from wwricu.domain.constant import CommonConst, ObjectPrefix
-from wwricu.domain.enum import PostStatusEnum
+from wwricu.domain.enum import LoginStatusEnum, PostStatusEnum
 from wwricu.service import post_service, security_service
 
 common_api = APIRouter()
 image_api = APIRouter(prefix=CommonConst.IMAGE_API_PATH)
 
 
-@common_api.post('/login', response_model=LoginVO)
-async def login_api(login_request: LoginRO, request: Request, response: Response):
+@common_api.post('/login', response_model=LoginStatusEnum)
+async def login_api(login_request: LoginRO, request: Request, response: Response) -> LoginStatusEnum:
     return await security_service.authenticate(login_request, request, response)
 
 

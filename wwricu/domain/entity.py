@@ -34,7 +34,6 @@ class PostTag(Base):
 
     name: Mapped[str] = mapped_column(String, index=True)
     type: Mapped[str] = mapped_column(String, index=True)
-    count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class EntityRelation(Base):
@@ -50,8 +49,6 @@ class PostResource(Base):
     post_id: Mapped[int] = mapped_column(Integer, index=True)
     name: Mapped[str | None] = mapped_column(String)
     key: Mapped[str] = mapped_column(String, unique=True)
-    type: Mapped[str | None] = mapped_column(String)
-    url: Mapped[str | None] = mapped_column(TEXT)
 
 
 class SysConfig(Base):
