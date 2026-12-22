@@ -6,7 +6,13 @@ from fastapi import HTTPException
 from fastapi import status as http_status
 from loguru import logger as log
 
-from wwricu.component.cache import image_cache, post_cache, post_status_cache, query_cache, sys_cache
+from wwricu.component.cache import (
+    image_cache,
+    post_cache,
+    post_status_cache,
+    query_cache,
+    sys_cache,
+)
 from wwricu.component.database import transaction
 from wwricu.component.storage import storage
 from wwricu.component.tokenize import build_match, extract_text, highlight
@@ -15,8 +21,23 @@ from wwricu.database import common_db, post_db, res_db, tag_db
 from wwricu.domain.common import PageVO, TrashBinRO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import BlogPost, EntityRelation, PostResource, PostTag
-from wwricu.domain.enum import CacheKeyEnum, PostStatusEnum, RelationTypeEnum, TagTypeEnum
-from wwricu.domain.post import PostDetailVO, PostFileUploadVO, PostPreviewVO, PostQueryDTO, PostRequestRO, PostResourceVO, PostSearchVO, PostUpdateRO, PostUploadRO
+from wwricu.domain.enum import (
+    CacheKeyEnum,
+    PostStatusEnum,
+    RelationTypeEnum,
+    TagTypeEnum,
+)
+from wwricu.domain.post import (
+    PostDetailVO,
+    PostFileUploadVO,
+    PostPreviewVO,
+    PostQueryDTO,
+    PostRequestRO,
+    PostResourceVO,
+    PostSearchVO,
+    PostUpdateRO,
+    PostUploadRO,
+)
 from wwricu.domain.tag import TagQueryDTO, TagUpdateDTO, TagVO
 
 
@@ -176,7 +197,7 @@ async def update_status(post_id: int, status: PostStatusEnum):
 
 async def update_tags(post: BlogPost, tag_update: TagUpdateDTO):
     tags = await tag_db.find_by_criteria(TagQueryDTO(tag_ids=tag_update.tag_id_list, type=TagTypeEnum.POST_TAG))
-    tag_ids, update_tag_ids = {tag.id for tag in await get_tags(post)}, set(tag_update.tag_id_list)
+    tag_ids, update_tag_ids = {tag.id for tag in await get_tags(post)}, {tag.id for tag in tags}
 
     if tag_ids != update_tag_ids:
         await post_db.delete_tags(post.id)

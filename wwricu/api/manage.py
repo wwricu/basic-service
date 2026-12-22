@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Depends
 
-from wwricu.domain.common import TrashBinRO, TrashBinVO
-from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum
+from wwricu.domain.common import ManageCommandRO, TrashBinRO, TrashBinVO
+from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum
 from wwricu.service import manage_service, post_service, security_service, tag_service
 
 manage_api = APIRouter(prefix='/manage', dependencies=[Depends(security_service.require_admin)])
@@ -24,8 +24,8 @@ async def trash_edit_api(trash_bin: TrashBinRO):
 
 
 @manage_api.post('/command', response_model=str | None)
-async def command_api(command: ManageCommandEnum = Body(embed=True), value: str = Body(embed=True)) -> str | None:
-    return await manage_service.write(command, value)
+async def command_api(request: ManageCommandRO) -> str | None:
+    return await manage_service.write(request.command, request.value)
 
 
 @manage_api.get('/config/get', response_model=str | None)

@@ -31,7 +31,7 @@ def test_post_lifecycle():
         assert [t['id'] for t in detail['tag_list']] == [tag.id]
         assert detail['category']['id'] == category.id
 
-        assert client.post(f'/admin/post/status/{post.id}', json={'status': PostStatusEnum.PUBLISHED}).status_code == status.HTTP_200_OK
+        assert client.post(f'/admin/post/status/{post.id}/{PostStatusEnum.PUBLISHED}').status_code == status.HTTP_200_OK
         assert client.get(f'/open/post/detail/{post.id}').status_code == status.HTTP_200_OK
         search = client.get('/open/post/search', params={'keyword': keyword})
         assert search.status_code == status.HTTP_200_OK and [hit['id'] for hit in search.json()] == [post.id]
@@ -49,7 +49,7 @@ def test_post_lifecycle():
         # a published post has to be revoked before it can be trashed, exactly as the admin list offers it
         assert client.delete(f'/admin/post/delete/{post.id}').status_code == status.HTTP_403_FORBIDDEN
 
-        assert client.post(f'/admin/post/status/{post.id}', json={'status': PostStatusEnum.DRAFT}).status_code == status.HTTP_200_OK
+        assert client.post(f'/admin/post/status/{post.id}/{PostStatusEnum.DRAFT}').status_code == status.HTTP_200_OK
         assert post.id not in [p['id'] for p in client.post('/open/post/all', json={'page_index': 1, 'page_size': 10}).json()['data']]
         assert client.get(f'/open/post/detail/{post.id}').status_code == status.HTTP_404_NOT_FOUND
 

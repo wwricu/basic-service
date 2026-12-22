@@ -5,7 +5,7 @@ from pydantic import BaseModel as PydanticBaseModel
 from pydantic import ConfigDict, Field
 
 from wwricu.domain.constant import CommonConst
-from wwricu.domain.enum import EntityTypeEnum
+from wwricu.domain.enum import EntityTypeEnum, ManageCommandEnum
 
 
 class BaseModel(PydanticBaseModel):
@@ -38,6 +38,11 @@ class SiteVO(BaseModel):
     post_count: int
     category_count: int
     tag_count: int
+
+
+class ManageCommandRO(BaseModel):
+    command: ManageCommandEnum
+    value: str
 
 
 class TrashBinRO(BaseModel):

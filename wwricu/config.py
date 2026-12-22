@@ -94,7 +94,7 @@ def init_config() -> Config:
 
     url = CloudflareConst.KV_ENDPOINT.format(account_id=env.CF_ACCOUNT_ID, key=config_file.name)
     try:
-        response = httpx2.get(url, headers=dict(Authorization=f'Bearer {env.CF_API_TOKEN}'))
+        response = httpx2.get(url, headers={'Authorization': f'Bearer {env.CF_API_TOKEN}'})
         response.raise_for_status()
         content = response.text
     except httpx2.HTTPError:

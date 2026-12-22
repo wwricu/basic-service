@@ -48,7 +48,7 @@ async def find_published_counts(tag_type: TagTypeEnum) -> dict[int, int]:
             BlogPost.deleted == False).where(
             BlogPost.status == PostStatusEnum.PUBLISHED).group_by(EntityRelation.dst_id)
     async with get_session() as s:
-        return {tag_id: count for tag_id, count in (await s.execute(stmt)).all() if tag_id is not None}
+        return {tag_id: tag_count for tag_id, tag_count in (await s.execute(stmt)).all() if tag_id is not None}
 
 
 async def find_tags_by_posts(post_list: list[BlogPost]) -> dict[int, list[PostTag]]:

@@ -19,7 +19,7 @@ async def create(request: ShareRO) -> ShareCreateVO:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILE_OR_TEXT_REQUIRED)
     if (request.filename is None) != (request.size is None):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILENAME_REQUIRED)
-    key = secrets.token_hex(4)
+    key = secrets.token_hex(6)
     share = Share(
         key=key,
         filename=request.filename,

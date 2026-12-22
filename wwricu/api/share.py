@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Depends, Header
 
 from wwricu.domain.common import PageRequestRO, PageVO
 from wwricu.domain.share import ShareCreateVO, ShareInfoVO, ShareReadVO, ShareRO
@@ -23,9 +23,9 @@ async def share_list_api(request: PageRequestRO) -> PageVO[ShareInfoVO]:
 async def share_read_api(
     key: str,
     admin: bool = Depends(security_service.is_admin),
-    password: str | None = Body(default=None, embed=True)
+    x_share_password: str | None = Header(default=None)
 ) -> ShareReadVO:
-    return await share_service.admin_read(key) if admin else await share_service.read(key, password)
+    return await share_service.admin_read(key) if admin else await share_service.read(key, x_share_password)
 
 
 @share_admin_api.delete('/{key}', response_model=None)

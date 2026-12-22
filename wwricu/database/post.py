@@ -1,4 +1,13 @@
-from sqlalchemy import ColumnClause, Select, delete, desc, func, literal_column, select, update
+from sqlalchemy import (
+    ColumnClause,
+    Select,
+    delete,
+    desc,
+    func,
+    literal_column,
+    select,
+    update,
+)
 from sqlalchemy.orm import defer
 
 from wwricu.component.database import get_session, transaction

@@ -3,16 +3,30 @@ import time
 from collections.abc import Awaitable, Callable
 
 import pyotp
-from fastapi import HTTPException, status as http_status
+from fastapi import HTTPException
+from fastapi import status as http_status
 
 from wwricu.component.cache import session_cache
-from wwricu.database import post_db, tag_db, res_db
+from wwricu.database import post_db, res_db, tag_db
 from wwricu.domain.common import TrashBinVO
 from wwricu.domain.constant import CommonConst, HttpErrorDetail
-from wwricu.domain.enum import ConfigKeyEnum, EntityTypeEnum, ManageCommandEnum, TagTypeEnum
+from wwricu.domain.enum import (
+    ConfigKeyEnum,
+    EntityTypeEnum,
+    ManageCommandEnum,
+    TagTypeEnum,
+)
 from wwricu.domain.post import PostQueryDTO
 from wwricu.domain.tag import TagQueryDTO
-from wwricu.service.common import backup_database, delete_config, get_config, hash_password, restore_database, restart_service, set_config
+from wwricu.service.common import (
+    backup_database,
+    delete_config,
+    get_config,
+    hash_password,
+    restart_service,
+    restore_database,
+    set_config,
+)
 from wwricu.service.post import image_url
 
 
