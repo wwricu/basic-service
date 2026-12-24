@@ -1,10 +1,8 @@
 import contextlib
 import functools
 import os
-import sys
 from asyncio import current_task
 from collections.abc import AsyncGenerator, Callable
-from typing import cast
 
 import aiosqlite
 from loguru import logger as log
@@ -16,57 +14,55 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from wwricu.config import app_config, env
+from wwricu.config import DatabaseConfig, app_config, env
 
 
-@contextlib.asynccontextmanager
-async def get_session_manager() -> AsyncGenerator[AsyncSession]:
-    current_session: AsyncSession = this.scoped_session()
-    if current_session.is_active and current_session.in_transaction():
-        yield current_session
-    else:
-        try:
-            async with this.scoped_session.begin():
-                yield this.scoped_session()
-        finally:
-            await this.scoped_session.remove()
+class DatabaseManager:
+    engine: AsyncEngine
+    scoped_session: async_scoped_session
+    config: DatabaseConfig
+
+    def __init__(self, config: DatabaseConfig):
+        self.config = config
+
+    async def init(self):
+        if not os.path.exists(self.config.name):
+            raise FileNotFoundError(f'Database file {self.config.name} not found')
+        self.engine = create_async_engine(self.config.url, echo=env.is_dev, pool_size=1, max_overflow=0)
+        session_maker = async_sessionmaker(bind=self.engine, expire_on_commit=False)
+        self.scoped_session = async_scoped_session(session_maker, scopefunc=current_task)
+
+    async def backup(self, path: str):
+        if os.path.exists(path):
+            raise FileExistsError(f'Backup file {path} already exists')
+        if not os.path.exists(self.config.name):
+            raise FileNotFoundError(f'Database file {self.config.name} not found')
+        log.info(f'Backup database {self.config.name} begin')
+        async with aiosqlite.connect(self.config.name) as source:
+            await source.execute('VACUUM INTO ?', (path,))
+        log.info(f'Backup database {self.config.name} success')
+
+    async def close(self):
+        await self.engine.dispose()
+
+    @contextlib.asynccontextmanager
+    async def get_session(self) -> AsyncGenerator[AsyncSession]:
+        current_session: AsyncSession = self.scoped_session()
+        if current_session.is_active and current_session.in_transaction():
+            yield current_session
+        else:
+            try:
+                async with self.scoped_session.begin():
+                    yield self.scoped_session()
+            finally:
+                await self.scoped_session.remove()
+
+    def transaction(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        async def wrapper(*args, **kwargs):
+            async with self.get_session():
+                return await func(*args, **kwargs)
+        return wrapper
 
 
-def get_session() -> contextlib.AbstractAsyncContextManager[AsyncSession]:
-    return cast(contextlib.AbstractAsyncContextManager[AsyncSession], get_session_manager())
-
-
-def transaction(func: Callable) -> Callable:
-    @functools.wraps(func)
-    async def wrapper(*args, **kwargs):
-        async with get_session():
-            return await func(*args, **kwargs)
-    return wrapper
-
-
-async def init():
-    if not os.path.exists(app_config.database.name):
-        raise FileNotFoundError(f'Database file {app_config.database.name} not found')
-    this.engine = create_async_engine(app_config.database.url, echo=env.is_dev, pool_size=1, max_overflow=0)
-    session_maker = async_sessionmaker(bind=this.engine, expire_on_commit=False)
-    this.scoped_session = async_scoped_session(session_maker, scopefunc=current_task)
-
-
-async def backup(path: str):
-    if os.path.exists(path):
-        raise FileExistsError(f'Backup file {path} already exists')
-    if not os.path.exists(app_config.database.name):
-        raise FileNotFoundError(f'Database file {app_config.database.name} not found')
-    log.info(f'Backup database {app_config.database.name} begin')
-    async with aiosqlite.connect(app_config.database.name) as source:
-        await source.execute('VACUUM INTO ?', (path,))
-    log.info(f'Backup database {app_config.database.name} success')
-
-
-async def close():
-    await this.engine.dispose()
-
-
-engine: AsyncEngine
-scoped_session: async_scoped_session
-this = sys.modules[__name__]
+db = DatabaseManager(app_config.database)

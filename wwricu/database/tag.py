@@ -2,7 +2,7 @@ from collections import defaultdict
 
 from sqlalchemy import Select, delete, desc, func, select, update
 
-from wwricu.component.database import get_session
+from wwricu.component.database import db
 from wwricu.config import env
 from wwricu.domain.entity import BlogPost, EntityRelation, PostTag
 from wwricu.domain.enum import PostStatusEnum, RelationTypeEnum, TagTypeEnum
@@ -23,14 +23,14 @@ async def build_criteria(query: TagQueryDTO) -> Select:
 async def find_by_criteria(query: TagQueryDTO) -> list[PostTag]:
     stmt = await build_criteria(query)
     stmt = stmt.order_by(desc(PostTag.create_time))
-    async with get_session() as s:
+    async with db.get_session() as s:
         return list((await s.scalars(stmt)).all())
 
 
 async def count(query: TagQueryDTO) -> int:
     stmt = await build_criteria(query)
     count_stmt = select(func.count()).select_from(stmt.subquery())
-    async with get_session() as s:
+    async with db.get_session() as s:
         return await s.scalar(count_stmt) or 0
 
 
@@ -47,7 +47,7 @@ async def find_published_counts(tag_type: TagTypeEnum) -> dict[int, int]:
             EntityRelation.type == RelationTypeEnum.POST_TAG).where(
             BlogPost.deleted == False).where(
             BlogPost.status == PostStatusEnum.PUBLISHED).group_by(EntityRelation.dst_id)
-    async with get_session() as s:
+    async with db.get_session() as s:
         return {tag_id: tag_count for tag_id, tag_count in (await s.execute(stmt)).all() if tag_id is not None}
 
 
@@ -62,7 +62,7 @@ async def find_tags_by_posts(post_list: list[BlogPost]) -> dict[int, list[PostTa
         EntityRelation.deleted == False).where(
         EntityRelation.src_id.in_(post.id for post in post_list)
     )
-    async with get_session() as s:
+    async with db.get_session() as s:
         query_result = (await s.execute(stmt)).all()
     result = defaultdict(list)
     for post_tag, post_id in query_result:
@@ -70,10 +70,10 @@ async def find_tags_by_posts(post_list: list[BlogPost]) -> dict[int, list[PostTa
     return result
 
 
-async def update_selective(tag_id: int, **kwargs):
-    stmt = update(PostTag).where(PostTag.id == tag_id).where(PostTag.deleted == False).values(**kwargs)
-    async with get_session() as s:
-        await s.execute(stmt)
+async def update_selective(tag_id: int, **kwargs) -> bool:
+    stmt = update(PostTag).where(PostTag.id == tag_id, PostTag.deleted == False).values(**kwargs).returning(PostTag.id)
+    async with db.get_session() as s:
+        return await s.scalar(stmt) is not None
 
 
 async def find_ids_by_post_id(post_id: int) -> list[int]:
@@ -82,7 +82,7 @@ async def find_ids_by_post_id(post_id: int) -> list[int]:
         EntityRelation.deleted == False).where(
         EntityRelation.src_id == post_id
     )
-    async with get_session() as s:
+    async with db.get_session() as s:
         return list((await s.scalars(stmt)).all())
 
 
@@ -92,7 +92,7 @@ async def delete_unlink_relation():
     post_query = ~select(BlogPost.id).where(BlogPost.id == EntityRelation.src_id).exists()
     tag_query = ~select(PostTag.id).where(PostTag.id == EntityRelation.dst_id).exists()
     stmt = delete(EntityRelation).where(post_query | tag_query)
-    async with get_session() as s:
+    async with db.get_session() as s:
         await s.execute(stmt)
 
 

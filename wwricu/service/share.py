@@ -6,7 +6,7 @@ from loguru import logger as log
 
 from wwricu.component.storage import storage
 from wwricu.config import env
-from wwricu.database import common_db, share_db
+from wwricu.database import base_db, share_db
 from wwricu.domain.common import PageRequestRO, PageVO
 from wwricu.domain.constant import HttpErrorDetail, ObjectPrefix, TimeConst
 from wwricu.domain.entity import Share
@@ -31,7 +31,7 @@ async def create(request: ShareRO) -> ShareCreateVO:
         expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0)
         if request.expire_seconds is not None else None
     )
-    await common_db.insert(share)
+    await base_db.insert(share)
     log.info(f'share created key={key} file={request.size is not None} text={request.text is not None} expire_seconds={request.expire_seconds}')
     if request.size is None:
         return ShareCreateVO(key=key)
@@ -69,8 +69,7 @@ async def read(key: str, password: str | None = None) -> ShareReadVO:
         result.text = None
     if share.filename is None:
         return result
-    ttl = TimeConst.ONE_HOUR_SECONDS if share.expire_time is None else max(1, min(TimeConst.ONE_HOUR_SECONDS, int((share.expire_time - now).total_seconds())))
-    result.url = storage.generate_get_url(f'{ObjectPrefix.FILE}/{share.key}', expires=ttl, filename=share.filename)
+    result.url = generate_get_url(share)
     return result
 
 
@@ -81,9 +80,19 @@ async def admin_read(key: str) -> ShareReadVO:
     result = ShareReadVO.model_validate(share)
     if share.filename is None:
         return result
-    ttl = TimeConst.ONE_HOUR_SECONDS if share.expire_time is None else max(1, min(TimeConst.ONE_HOUR_SECONDS, int((share.expire_time - now).total_seconds())))
-    result.url = storage.generate_get_url(f'{ObjectPrefix.FILE}/{share.key}', expires=ttl, filename=share.filename)
+    result.url = generate_get_url(share)
     return result
+
+
+def generate_get_url(share: Share) -> str:
+    now = datetime.now()
+    max_expire = now + timedelta(seconds=TimeConst.ONE_HOUR_SECONDS)
+    expires = min(share.expire_time or max_expire, max_expire)
+    return storage.generate_get_url(
+        f'{ObjectPrefix.FILE}/{share.key}',
+        expires=int((expires - now).total_seconds()) or 1,
+        filename=share.filename,
+    )
 
 
 async def delete(key: str):
@@ -91,7 +100,7 @@ async def delete(key: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if share.filename is not None:
         await storage.hard_delete(f'{ObjectPrefix.FILE}/{key}')
-    await common_db.hard_delete(Share, share.id)
+    await base_db.hard_delete(Share, share.id)
 
 
 async def delete_dead():
@@ -101,5 +110,5 @@ async def delete_dead():
     for share in dead_shares:
         if share.filename is not None:
             await storage.hard_delete(f'{ObjectPrefix.FILE}/{share.key}')
-        await common_db.hard_delete(Share, share.id)
+        await base_db.hard_delete(Share, share.id)
     log.info(f'delete {len(dead_shares)} dead shares')

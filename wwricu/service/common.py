@@ -11,8 +11,8 @@ from pathlib import Path
 import bcrypt
 from loguru import logger as log
 
-from wwricu.component import database as database_manager
 from wwricu.component.cache import sys_cache
+from wwricu.component.database import db
 from wwricu.component.storage import storage
 from wwricu.config import app_config, env
 from wwricu.database import conf_db
@@ -88,7 +88,7 @@ async def backup_database():
 async def upload_database(key: str = app_config.database.name):
     if env.is_dev:
         return
-    await database_manager.backup(backup_path := uuid.uuid4().hex)
+    await db.backup(backup_path := uuid.uuid4().hex)
     try:
         await storage.put(key, Path(backup_path).read_bytes())
         log.info(f'Upload database to {key} success')
@@ -103,7 +103,7 @@ async def restore_database():
     file = Path(backup_path := uuid.uuid4().hex)
     try:
         await download_database(backup_path)
-        await database_manager.close()
+        await db.close()
         file.replace(app_config.database.name)
     finally:
         file.unlink(missing_ok=True)

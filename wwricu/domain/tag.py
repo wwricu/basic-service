@@ -12,10 +12,6 @@ class TagRO(BaseModel):
     type: TagTypeEnum = TagTypeEnum.POST_TAG
 
 
-class TagRequestRO(BaseModel):
-    type: TagTypeEnum = TagTypeEnum.POST_TAG
-
-
 class TagQueryDTO(BaseModel):
     tag_ids: list[int] | None = None
     name: str | None = None

@@ -7,8 +7,8 @@ from fastapi import FastAPI
 from loguru import logger as log
 
 from wwricu.api import api_router
-from wwricu.component import database as database_manager
 from wwricu.component.cache import LocalCache
+from wwricu.component.database import db
 from wwricu.component.middleware import middlewares
 from wwricu.config import env
 from wwricu.database import tag_db
@@ -21,7 +21,7 @@ async def lifespan(context: FastAPI):
 
     try:
         await common_service.download_database()
-        await database_manager.init()
+        await db.init()
         LocalCache.init()
 
         scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
@@ -38,7 +38,7 @@ async def lifespan(context: FastAPI):
         scheduler.shutdown()
         await LocalCache.shutdown()
         await common_service.upload_database()
-        await database_manager.close()
+        await db.close()
         log.info(f'{context.title} {env.VERSION} exit')
         await log.complete()
 

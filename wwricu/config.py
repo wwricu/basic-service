@@ -48,7 +48,7 @@ class EnvironmentVariable(BaseSettings):
     CF_ACCOUNT_ID: str
     CF_API_TOKEN: str
 
-    ENV: EnvironmentEnum = EnvironmentEnum.DEVELOPMENT
+    ENV: EnvironmentEnum = EnvironmentEnum.PRODUCTION
     VERSION: str = ENV
     BASE_DOMAIN: str = 'wwr.icu'
     LOG_PATH: str = 'log'

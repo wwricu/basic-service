@@ -54,9 +54,7 @@ async def list_trash() -> list[TrashBinVO]:
         delete_time=res.update_time
     ) for res in await res_db.find_deleted()]
 
-    result = deleted_post + deleted_tag + deleted_res
-    result.sort(key=lambda item: item.delete_time, reverse=True)
-    return result
+    return sorted(deleted_post + deleted_tag + deleted_res, key=lambda item: item.delete_time, reverse=True)
 
 
 async def set_username(value: str) -> None:

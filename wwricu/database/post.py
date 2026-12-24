@@ -10,17 +10,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import defer
 
-from wwricu.component.database import get_session, transaction
+from wwricu.component.database import db
 from wwricu.component.tokenize import extract_text, segment
 from wwricu.domain.entity import BlogPost, BlogPostSearch, EntityRelation, PostTag
 from wwricu.domain.enum import PostStatusEnum, RelationTypeEnum, TagTypeEnum
 from wwricu.domain.post import PostQueryDTO
-
-
-async def find_by_id(post_id: int) -> BlogPost | None:
-    stmt = select(BlogPost).where(BlogPost.id == post_id).where(BlogPost.deleted == False)
-    async with get_session() as s:
-        return await s.scalar(stmt)
 
 
 async def find_by_ids_by_tags(tag_names: list[str]) -> list[int]:
@@ -36,13 +30,13 @@ async def find_by_ids_by_tags(tag_names: list[str]) -> list[int]:
         EntityRelation.type == RelationTypeEnum.POST_TAG).where(
         PostTag.name.in_(tag_names)
     )
-    async with get_session() as s:
+    async with db.get_session() as s:
         return list((await s.scalars(stmt)).all())
 
 
 async def update_selective(post_id: int, **kwargs):
     stmt = update(BlogPost).where(BlogPost.id == post_id).where(BlogPost.deleted == False).values(**kwargs)
-    async with get_session() as s:
+    async with db.get_session() as s:
         await s.execute(stmt)
 
 
@@ -52,7 +46,7 @@ async def find_published(post_id: int) -> BlogPost | None:
         BlogPost.deleted == False).where(
         BlogPost.status == PostStatusEnum.PUBLISHED
     )
-    async with get_session() as s:
+    async with db.get_session() as s:
         return await s.scalar(stmt)
 
 
@@ -61,13 +55,16 @@ async def find_by_criteria(query: PostQueryDTO) -> list[BlogPost]:
     stmt = stmt.order_by(desc(BlogPost.create_time), desc(BlogPost.id))
     if query.page_size and query.page_index:
         stmt = stmt.limit(query.page_size).offset((query.page_index - 1) * query.page_size)
-    async with get_session() as s:
+    async with db.get_session() as s:
         posts_result = await s.scalars(stmt)
     return list(posts_result.all())
 
 
 async def count(query: PostQueryDTO) -> int:
-    return await count_by_stmt(await build_criteria(query))
+    stmt = await build_criteria(query)
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    async with db.get_session() as s:
+        return await s.scalar(count_stmt) or 0
 
 
 async def delete_tags(post_id: int):
@@ -77,21 +74,16 @@ async def delete_tags(post_id: int):
         EntityRelation.src_id == post_id).values(
         deleted=True
     )
-    async with get_session() as s:
+    async with db.get_session() as s:
         await s.execute(stmt)
 
 
-async def remove_search_index(post_id: int):
-    async with get_session() as s:
-        await s.execute(delete(BlogPostSearch).where(BlogPostSearch.rowid == post_id))
-
-
-@transaction
+@db.transaction
 async def sync_search_index(post: BlogPost):
-    await remove_search_index(post.id)
-    if post.status != PostStatusEnum.PUBLISHED:
-        return
-    async with get_session() as s:
+    async with db.get_session() as s:
+        await s.execute(delete(BlogPostSearch).where(BlogPostSearch.rowid == post.id))
+        if post.status != PostStatusEnum.PUBLISHED:
+            return
         s.add(BlogPostSearch(
             rowid=post.id,
             title=segment(post.title),
@@ -112,14 +104,8 @@ async def search(match: str) -> list[BlogPost]:
         table.match(match)
     ).order_by(func.bm25(table, 10.0, 5.0, 1.0)).limit(30)
 
-    async with get_session() as session:
+    async with db.get_session() as session:
         return list((await session.scalars(stmt)).all())
-
-
-async def count_by_stmt(stmt: Select) -> int:
-    count_stmt = select(func.count()).select_from(stmt.subquery())
-    async with get_session() as s:
-        return await s.scalar(count_stmt) or 0
 
 
 async def build_criteria(query: PostQueryDTO) -> Select:

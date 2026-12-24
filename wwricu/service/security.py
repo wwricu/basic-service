@@ -35,7 +35,9 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
         await login(session_id, response, login_request.trust)
         return LoginStatusEnum.OK
 
-    if not await verify_credentials(login_request):
+    username = await get_config(ConfigKeyEnum.USERNAME) or app_config.security.username
+    password = await get_config(ConfigKeyEnum.PASSWORD) or app_config.security.password
+    if not await verify_password(login_request.password, password) or login_request.username != username:
         log.warning(f'{login_request.username} login failure')
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_PASSWORD)
 
@@ -54,9 +56,6 @@ async def require_admin(request: Request, response: Response):
 
 
 async def is_admin(request: Request, response: Response) -> bool:
-    if env.is_dev:
-        return True
-
     session_id = request.cookies.get(CommonConst.SESSION_ID)
     cookie_sign = request.cookies.get(CommonConst.COOKIE_SIGN)
     if session_id is None or cookie_sign is None:
@@ -94,16 +93,6 @@ async def login(session_id: str, response: Response, trust: bool = False):
         await session_cache.set(CacheKeyEnum.SESSION_IDS, login_sessions, 0)
     response.set_cookie(CommonConst.SESSION_ID, session_id, max_age, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
     response.set_cookie(CommonConst.COOKIE_SIGN, hmac_sign(session_id), max_age, domain=env.BASE_DOMAIN, secure=True, httponly=True, samesite='strict')
-
-
-async def verify_credentials(request: LoginRO) -> bool:
-    username = await get_config(ConfigKeyEnum.USERNAME)
-    password = await get_config(ConfigKeyEnum.PASSWORD)
-    if not username:
-        username = app_config.security.username
-    if not password:
-        password = app_config.security.password
-    return await verify_password(request.password, password) and request.username == username
 
 
 async def logout(request: Request, response: Response):
