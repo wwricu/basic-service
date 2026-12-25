@@ -50,12 +50,12 @@ class DatabaseManager:
         current_session: AsyncSession = self.scoped_session()
         if current_session.is_active and current_session.in_transaction():
             yield current_session
-        else:
-            try:
-                async with self.scoped_session.begin():
-                    yield self.scoped_session()
-            finally:
-                await self.scoped_session.remove()
+            return
+        try:
+            async with self.scoped_session.begin():
+                yield self.scoped_session()
+        finally:
+            await self.scoped_session.remove()
 
     def transaction(self, func: Callable) -> Callable:
         @functools.wraps(func)

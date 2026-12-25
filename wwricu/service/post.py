@@ -283,11 +283,9 @@ async def search(keyword: str) -> list[PostSearchVO]:
 async def delete_orphan_images():
     if env.is_dev:
         return
-    known_keys = await res_db.find_all_keys()
-    for obj in await storage.all(f'{ObjectPrefix.POST}/'):
-        if obj.Key not in known_keys:
-            await storage.delete(obj.Key)
-            log.info(f'delete orphan image {obj.Key}')
+    for key in {obj.Key for obj in await storage.all(f'{ObjectPrefix.POST}/')} - await res_db.find_all_keys():
+        await storage.delete(key)
+        log.info(f'delete orphan image {key}')
 
 
 async def refresh_counts():

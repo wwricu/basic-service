@@ -39,7 +39,7 @@ async def find_published_counts(tag_type: TagTypeEnum) -> dict[int, int]:
         stmt = select(BlogPost.category_id, func.count()).where(
             BlogPost.deleted == False).where(
             BlogPost.status == PostStatusEnum.PUBLISHED).where(
-            BlogPost.category_id.is_not(None)).group_by(BlogPost.category_id)
+            BlogPost.category_id != None).group_by(BlogPost.category_id)
     else:
         stmt = select(EntityRelation.dst_id, func.count()).join(
             BlogPost, BlogPost.id == EntityRelation.src_id).where(

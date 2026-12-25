@@ -8,7 +8,7 @@ from wwricu.domain.entity import Share
 from wwricu.domain.share import ShareInfoVO
 
 
-async def find(key: str) -> Share | None:
+async def find_by_key(key: str) -> Share | None:
     async with db.get_session() as s:
         return await s.scalar(select(Share).where(Share.key == key))
 
@@ -34,11 +34,7 @@ async def count() -> int:
 
 
 async def wipe_text(key: str) -> bool:
-    stmt = update(Share).where(
-        Share.key == key).where(
-        Share.text.is_not(None)).values(
-        text=None).returning(
-        Share.id)
+    stmt = update(Share).where(Share.key == key).where(Share.text != None).values(text=None).returning(Share.id)
     async with db.get_session() as s:
         return (await s.execute(stmt)).first() is not None
 

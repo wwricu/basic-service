@@ -15,10 +15,10 @@ from wwricu.service.common import hash_password, verify_password
 
 
 async def create(request: ShareRO) -> ShareCreateVO:
-    if request.size is None and request.text is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILE_OR_TEXT_REQUIRED)
     if (request.filename is None) != (request.size is None):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILENAME_REQUIRED)
+    if request.filename is None and request.text is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=HttpErrorDetail.FILE_OR_TEXT_REQUIRED)
     key = secrets.token_hex(6)
     share = Share(
         key=key,
@@ -32,8 +32,8 @@ async def create(request: ShareRO) -> ShareCreateVO:
         if request.expire_seconds is not None else None
     )
     await base_db.insert(share)
-    log.info(f'share created key={key} file={request.size is not None} text={request.text is not None} expire_seconds={request.expire_seconds}')
-    if request.size is None:
+    log.info(f'share created key={key} file={request.filename is not None} text={request.text is not None} expire_seconds={request.expire_seconds}')
+    if request.filename is None or request.size is None:
         return ShareCreateVO(key=key)
     return ShareCreateVO(
         key=key,
@@ -55,14 +55,13 @@ async def page_list(request: PageRequestRO) -> PageVO[ShareInfoVO]:
 
 
 async def read(key: str, password: str | None = None) -> ShareReadVO:
-    now = datetime.now()
-    if (share := await share_db.find(key)) is None:
+    if (share := await share_db.find_by_key(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if share.password is not None and (password is None or not await verify_password(password, share.password)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
     result = ShareReadVO.model_validate(share)
-    if share.expire_time is not None and share.expire_time <= now:
+    if share.expire_time is not None and share.expire_time <= datetime.now():
         result.text = None
         return result
     if share.delete_on_read and result.text is not None and not await share_db.wipe_text(key):
@@ -75,7 +74,7 @@ async def read(key: str, password: str | None = None) -> ShareReadVO:
 
 async def admin_read(key: str) -> ShareReadVO:
     now = datetime.now()
-    if (share := await share_db.find(key)) is None or (share.expire_time is not None and share.expire_time <= now):
+    if (share := await share_db.find_by_key(key)) is None or (share.expire_time is not None and share.expire_time <= now):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     result = ShareReadVO.model_validate(share)
     if share.filename is None:
@@ -96,7 +95,7 @@ def generate_get_url(share: Share) -> str:
 
 
 async def delete(key: str):
-    if (share := await share_db.find(key)) is None:
+    if (share := await share_db.find_by_key(key)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if share.filename is not None:
         await storage.hard_delete(f'{ObjectPrefix.FILE}/{key}')
@@ -106,9 +105,7 @@ async def delete(key: str):
 async def delete_dead():
     if env.is_dev:
         return
-    dead_shares = await share_db.find_all_dead(datetime.now())
-    for share in dead_shares:
+    for share in await share_db.find_all_dead(datetime.now()):
         if share.filename is not None:
             await storage.hard_delete(f'{ObjectPrefix.FILE}/{share.key}')
         await base_db.hard_delete(Share, share.id)
-    log.info(f'delete {len(dead_shares)} dead shares')
