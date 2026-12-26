@@ -67,6 +67,7 @@ async def set_password(value: str) -> None:
     if not re.fullmatch(CommonConst.PASSWORD_PATTERN, value):
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=HttpErrorDetail.INVALID_INPUT)
     await set_config(ConfigKeyEnum.PASSWORD, await hash_password(value))
+    await session_cache.delete_all()
 
 
 async def enroll_totp(_: str) -> str:
@@ -104,7 +105,6 @@ write_commands: dict[ManageCommandEnum, Callable[[str], Awaitable[str | None]]] 
     ManageCommandEnum.SET_SITE_TAGLINE: lambda value: set_config(ConfigKeyEnum.SITE_TAGLINE, value),
     ManageCommandEnum.SET_USERNAME: set_username,
     ManageCommandEnum.SET_PASSWORD: set_password,
-    ManageCommandEnum.RESET_LOGIN: lambda value: delete_config([ConfigKeyEnum.USERNAME, ConfigKeyEnum.PASSWORD]),
     ManageCommandEnum.LOGOUT: lambda value: session_cache.delete(value),
     ManageCommandEnum.ENROLL_TOTP: enroll_totp,
     ManageCommandEnum.CONFIRM_TOTP: confirm_totp,

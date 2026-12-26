@@ -24,8 +24,8 @@ async def lifespan(context: FastAPI):
         LocalCache.init()
 
         scheduler.add_job(tag_db.delete_unlink_relation, trigger=CronTrigger(day_of_week=0, hour=19))
+        scheduler.add_job(share_service.delete_dead, trigger=CronTrigger(hour=19, minute=30))
         scheduler.add_job(common_service.backup_database, trigger=CronTrigger(day_of_week=0, hour=20))
-        scheduler.add_job(share_service.delete_dead, trigger=CronTrigger(hour=21))
         scheduler.add_job(post_service.delete_orphan_images, trigger=CronTrigger(day=1, hour=22))
         scheduler.start()
 
@@ -34,7 +34,8 @@ async def lifespan(context: FastAPI):
         log.info(f'{context.title} {env.VERSION} startup')
         yield
     finally:
-        scheduler.shutdown()
+        if scheduler.running:
+            scheduler.shutdown()
         await LocalCache.shutdown()
         await common_service.upload_database()
         await db.close()

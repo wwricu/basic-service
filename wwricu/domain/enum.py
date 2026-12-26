@@ -41,7 +41,6 @@ class ManageCommandEnum(StrEnum):
     SET_SITE_TAGLINE = 'set_site_tagline'
     SET_USERNAME = 'set_username'
     SET_PASSWORD = 'set_password'
-    RESET_LOGIN = 'reset_login'
     ENROLL_TOTP = 'enroll_totp'
     CONFIRM_TOTP = 'confirm_totp'
     DISABLE_TOTP = 'disable_totp'
