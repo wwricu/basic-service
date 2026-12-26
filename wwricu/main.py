@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-from datetime import UTC
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -17,7 +16,7 @@ from wwricu.service import common_service, post_service, share_service
 
 @asynccontextmanager
 async def lifespan(context: FastAPI):
-    scheduler = AsyncIOScheduler(timezone=UTC)
+    scheduler = AsyncIOScheduler()
 
     try:
         await common_service.download_database()

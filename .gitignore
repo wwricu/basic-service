@@ -2,6 +2,7 @@
 .venv
 .vscode
 *config.json
+session
 build
 dist
 wheels
@@ -19,3 +20,5 @@ wwricu.egg-info
 *.zip
 .env.local
 .env
+*-shm
+*-wal
