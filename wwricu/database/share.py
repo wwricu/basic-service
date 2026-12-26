@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import defer
 
 from wwricu.component.database import db
@@ -31,12 +31,6 @@ async def page_list(page_index: int, page_size: int) -> list[ShareInfoVO]:
 async def count() -> int:
     async with db.get_session() as s:
         return await s.scalar(select(func.count()).select_from(Share)) or 0
-
-
-async def wipe_text(key: str) -> bool:
-    stmt = update(Share).where(Share.key == key).where(Share.text != None).values(text=None).returning(Share.id)
-    async with db.get_session() as s:
-        return (await s.execute(stmt)).first() is not None
 
 
 async def find_all_dead(now: datetime) -> list[Share]:

@@ -10,7 +10,6 @@ class ShareRO(BaseModel):
     filename: str | None = Field(default=None, min_length=1)
     size: int | None = Field(default=None, gt=0, le=5 * 1024 ** 3)
     text: str | None = Field(default=None, min_length=1, max_length=100_000)
-    delete_on_read: bool = False
     encrypted: bool = False
     expire_seconds: int | None = Field(ge=TimeConst.ONE_HOUR_SECONDS, le=30 * TimeConst.ONE_DAY_SECONDS)
     password: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[\x21-\x7e]+$')
@@ -35,6 +34,5 @@ class ShareInfoVO(ShareBaseVO):
 
 
 class ShareReadVO(ShareBaseVO):
-    delete_on_read: bool = False
     text: str | None = None
     url: str | None = None

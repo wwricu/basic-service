@@ -25,7 +25,6 @@ async def create(request: ShareRO) -> ShareCreateVO:
         filename=request.filename,
         size=request.size,
         text=request.text,
-        delete_on_read=request.delete_on_read,
         encrypted=request.encrypted,
         password=await hash_password(request.password) if request.password else None,
         expire_time=(datetime.now() + timedelta(seconds=request.expire_seconds)).replace(microsecond=0)
@@ -64,8 +63,6 @@ async def read(key: str, password: str | None = None) -> ShareReadVO:
     if share.expire_time is not None and share.expire_time <= datetime.now():
         result.text = None
         return result
-    if share.delete_on_read and result.text is not None and not await share_db.wipe_text(key):
-        result.text = None
     if share.filename is None:
         return result
     result.url = generate_get_url(share)

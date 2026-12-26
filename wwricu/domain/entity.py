@@ -63,7 +63,6 @@ class Share(Base):
     filename: Mapped[str | None] = mapped_column(String)
     size: Mapped[int | None] = mapped_column(Integer)
     text: Mapped[str | None] = mapped_column(TEXT)
-    delete_on_read: Mapped[bool] = mapped_column(Boolean, default=True)
     encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     password: Mapped[str | None] = mapped_column(String)
     expire_time: Mapped[datetime | None] = mapped_column(DateTime)
