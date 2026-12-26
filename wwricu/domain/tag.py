@@ -16,7 +16,7 @@ class TagQueryDTO(BaseModel):
     tag_ids: list[int] | None = None
     name: str | None = None
     type: TagTypeEnum | None = None
-    deleted: bool = False
+    deleted: bool | None = False
 
 
 class TagVO(BaseModel):

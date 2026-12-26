@@ -11,7 +11,8 @@ from wwricu.domain.tag import TagQueryDTO, TagRO, TagVO
 
 
 async def create(tag_create: TagRO) -> TagVO:
-    if await tag_db.count(TagQueryDTO(name=tag_create.name, type=tag_create.type)) > 0:
+    # the trashed rows hold the name as well, a name belongs to a single row
+    if await tag_db.count(TagQueryDTO(name=tag_create.name, type=tag_create.type, deleted=None)) > 0:
         raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=HttpErrorDetail.ALREADY_EXISTS)
     tag = PostTag(name=tag_create.name, type=tag_create.type)
     await base_db.insert(tag)
@@ -24,7 +25,7 @@ async def update(tag_update: TagRO) -> TagVO:
     if (tag := await base_db.find_by_id(PostTag, tag_update.id)) is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=HttpErrorDetail.NOT_FOUND)
     if tag.name != tag_update.name:
-        if await tag_db.count(TagQueryDTO(name=tag_update.name, type=TagTypeEnum(tag.type))) > 0:
+        if await tag_db.count(TagQueryDTO(name=tag_update.name, type=TagTypeEnum(tag.type), deleted=None)) > 0:
             raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=HttpErrorDetail.ALREADY_EXISTS)
         tag.name = tag_update.name
         await tag_db.update_selective(tag.id, name=tag_update.name)
