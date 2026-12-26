@@ -19,13 +19,13 @@ async def share_list_api(request: PageRequestRO) -> PageVO[ShareInfoVO]:
 
 
 @share_api.post('/{key}', response_model=ShareReadVO)
+async def share_read_api(key: str, x_share_password: str | None = Header(default=None)) -> ShareReadVO:
+    return await share_service.read(key, x_share_password)
+
+
 @share_admin_api.post('/{key}', response_model=ShareReadVO)
-async def share_read_api(
-    key: str,
-    admin: bool = Depends(security_service.is_admin),
-    x_share_password: str | None = Header(default=None)
-) -> ShareReadVO:
-    return await share_service.admin_read(key) if admin else await share_service.read(key, x_share_password)
+async def share_admin_read_api(key: str) -> ShareReadVO:
+    return await share_service.admin_read(key)
 
 
 @share_admin_api.delete('/{key}', response_model=None)
