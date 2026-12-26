@@ -32,7 +32,7 @@ ignore = ['B008', 'C408', 'E712', 'I001']
 
 [dependency-groups]
 dev = [
-    "fastapi-cli==0.0.34",
+    "fastapi-cli==0.0.35",
     "mypy~=2.4.1",
     'pytest~=9.2.0',
     'pytest-asyncio~=1.5.0',
