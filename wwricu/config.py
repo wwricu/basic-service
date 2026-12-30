@@ -36,8 +36,6 @@ class SecurityConfig(BaseModel):
     username: str
     password: str
     secret_key: str
-    login_max_failures: int = 10
-    login_lock_seconds: int = 15 * 60
 
 
 class Config(BaseSettings):

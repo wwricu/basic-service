@@ -7,7 +7,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from wwricu.component.cache import sys_cache
-from wwricu.config import app_config
 from wwricu.domain.common import LoginRO
 from wwricu.domain.constant import CommonConst
 from wwricu.domain.enum import ConfigKeyEnum, LoginStatusEnum
@@ -18,7 +17,7 @@ PASSWORD = 'Correct#Password123'
 SECRET = pyotp.random_base32()
 
 
-def _request(cookies: dict[str, str] | None = None) -> Request:
+def make_request(cookies: dict[str, str] | None = None) -> Request:
     cookie_header = '; '.join(f'{k}={v}' for k, v in (cookies or {}).items())
     scope = {
         'type': 'http',
@@ -29,25 +28,13 @@ def _request(cookies: dict[str, str] | None = None) -> Request:
     return Request(scope)
 
 
-async def _login(password: str = PASSWORD, *, totp: str | None = None, cookies: dict[str, str] | None = None) -> LoginStatusEnum:
-    return await security.authenticate(
-        LoginRO(username=USERNAME, password=password, totp=totp),
-        _request(cookies),
-        Response(),
-    )
+async def login(password: str = PASSWORD, *, totp: str | None = None, cookies: dict[str, str] | None = None, username: str = USERNAME) -> LoginStatusEnum:
+    return await security.authenticate(LoginRO(username=username, password=password, totp=totp), make_request(cookies), Response())
 
 
-async def _login_as(username: str, password: str = PASSWORD, *, totp: str | None = None, cookies: dict[str, str] | None = None) -> LoginStatusEnum:
-    return await security.authenticate(
-        LoginRO(username=username, password=password, totp=totp),
-        _request(cookies),
-        Response(),
-    )
-
-
-async def _new_challenge() -> str:
+async def new_challenge() -> str:
     response = Response()
-    assert await security.authenticate(LoginRO(username=USERNAME, password=PASSWORD), _request(), response) == LoginStatusEnum.NEED_TOTP
+    assert await security.authenticate(LoginRO(username=USERNAME, password=PASSWORD), make_request(), response) == LoginStatusEnum.NEED_TOTP
     return response.headers.getlist('set-cookie')[0].split(';')[0].split('=', 1)[1]
 
 
@@ -57,7 +44,7 @@ def setup(monkeypatch):
         ConfigKeyEnum.USERNAME: USERNAME,
         ConfigKeyEnum.PASSWORD: 'hash',
         ConfigKeyEnum.TOTP_SECRET: SECRET,
-        ConfigKeyEnum.TOTP_ENFORCE: None,
+        ConfigKeyEnum.TOTP_ENFORCE: 'enabled',
     }
 
     async def get_config(key):
@@ -74,78 +61,48 @@ def setup(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_password_failures_lock_account():
-    for _ in range(app_config.security.login_max_failures):
+async def test_totp_failures_lock():
+    cookies = {CommonConst.SESSION_ID_2FA: await new_challenge()}
+    for _ in range(5):
         with pytest.raises(HTTPException) as exc:
-            await _login(password='Wrong#Password123')
+            await login(totp='000000', cookies=cookies)
         assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 
+    # 次数用尽后，即使 TOTP 正确也返回 429
     with pytest.raises(HTTPException) as exc:
-        await _login()  # even the correct password is blocked while locked
+        await login(totp=pyotp.TOTP(SECRET).now(), cookies=cookies)
     assert exc.value.status_code == status.HTTP_429_TOO_MANY_REQUESTS
 
 
 @pytest.mark.asyncio
-async def test_success_resets_failure_count():
+async def test_totp_success_resets_counter():
+    cookies = {CommonConst.SESSION_ID_2FA: await new_challenge()}
+    for _ in range(4):
+        with pytest.raises(HTTPException):
+            await login(totp='000000', cookies=cookies)
+
+    assert await login(totp=pyotp.TOTP(SECRET).now(), cookies=cookies) == LoginStatusEnum.OK
+
+    # 成功登录清零计数，新挑战又能继续尝试
+    cookies = {CommonConst.SESSION_ID_2FA: await new_challenge()}
     with pytest.raises(HTTPException) as exc:
-        await _login(password='Wrong#Password123')
-    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
-    assert await _login() == LoginStatusEnum.OK
-    assert await _login() == LoginStatusEnum.OK
-
-
-@pytest.mark.asyncio
-async def test_totp_and_password_share_limit(setup):
-    setup[ConfigKeyEnum.TOTP_ENFORCE] = 'enabled'
-    session_2fa_id = await _new_challenge()
-    cookies = {CommonConst.SESSION_ID_2FA: session_2fa_id}
-
-    for _ in range(app_config.security.login_max_failures):
-        with pytest.raises(HTTPException) as exc:
-            await _login(totp='000000', cookies=cookies)
-        assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
-
-    # Once the shared quota is exhausted, neither a new challenge nor a valid TOTP works
-    with pytest.raises(HTTPException) as exc:
-        await _new_challenge()
-    assert exc.value.status_code == status.HTTP_429_TOO_MANY_REQUESTS
-    with pytest.raises(HTTPException) as exc:
-        await _login(totp=pyotp.TOTP(SECRET).now(), cookies=cookies)
-    assert exc.value.status_code == status.HTTP_429_TOO_MANY_REQUESTS
-
-    await sys_cache.delete_all()
-    session_2fa_id = await _new_challenge()
-    assert await _login(totp=pyotp.TOTP(SECRET).now(), cookies={CommonConst.SESSION_ID_2FA: session_2fa_id}) == LoginStatusEnum.OK
-
-
-@pytest.mark.asyncio
-async def test_wrong_usernames_do_not_lock_account():
-    for i in range(app_config.security.login_max_failures):
-        with pytest.raises(HTTPException) as exc:
-            await _login_as(f'fake_user_{i}', password='Wrong#Password123')
-        assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
-
-    assert await _login() == LoginStatusEnum.OK
-
-
-@pytest.mark.asyncio
-async def test_totp_challenge_cannot_be_used_with_forged_username(setup):
-    setup[ConfigKeyEnum.TOTP_ENFORCE] = 'enabled'
-    cookies = {CommonConst.SESSION_ID_2FA: await _new_challenge()}
-    with pytest.raises(HTTPException) as exc:
-        await _login_as('forged_user', totp=pyotp.TOTP(SECRET).now(), cookies=cookies)
+        await login(totp='000000', cookies=cookies)
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 @pytest.mark.asyncio
-async def test_limits_and_window_come_from_config(monkeypatch):
-    monkeypatch.setattr(app_config.security, 'login_max_failures', 2)
-    monkeypatch.setattr(app_config.security, 'login_lock_seconds', 60)
-    for _ in range(2):
+async def test_password_failures_are_not_counted(setup):
+    setup[ConfigKeyEnum.TOTP_ENFORCE] = None
+    for _ in range(10):
         with pytest.raises(HTTPException) as exc:
-            await _login(password='Wrong#Password123')
+            await login(password='Wrong#Password123')
         assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 
-    with pytest.raises(HTTPException) as exc:
-        await _login()
-    assert exc.value.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert await login() == LoginStatusEnum.OK
+
+
+@pytest.mark.asyncio
+async def test_challenge_is_bound_to_the_session_not_the_username():
+    # 挑战存在即说明密码那一步已通过，请求体里的用户名不再参与判断
+    cookies = {CommonConst.SESSION_ID_2FA: await new_challenge()}
+    assert await login(totp=pyotp.TOTP(SECRET).now(), cookies=cookies, username='forged_user') == LoginStatusEnum.OK

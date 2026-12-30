@@ -1,10 +1,8 @@
-import asyncio
 import base64
 import hashlib
 import hmac
 import uuid
 from datetime import datetime
-from weakref import WeakValueDictionary
 
 import pyotp
 from fastapi import HTTPException, Request, Response, status
@@ -18,21 +16,6 @@ from wwricu.domain.enum import ConfigKeyEnum, LoginStatusEnum
 from wwricu.service.common import get_config, verify_password
 
 
-login_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
-
-
-def login_failure_limit(func):
-    async def wrapper(login_request, request, response):
-        async with login_locks.setdefault(login_request.username, asyncio.Lock()):
-            if (await sys_cache.get(CacheKey.LOGIN_FAIL) or 0) >= app_config.security.login_max_failures:
-                raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, HttpErrorDetail.TOO_MANY_ATTEMPTS)
-            if (result := await func(login_request, request, response)) == LoginStatusEnum.OK:
-                await sys_cache.delete(CacheKey.LOGIN_FAIL)
-            return result
-    return wrapper
-
-
-@login_failure_limit
 async def authenticate(login_request: LoginRO, request: Request, response: Response) -> LoginStatusEnum:
     session_id = uuid.uuid4().hex
     session_2fa_id = request.cookies.get(CommonConst.SESSION_ID_2FA)
@@ -41,14 +24,15 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
     secret = await get_config(ConfigKeyEnum.TOTP_SECRET)
     enforce = await get_config(ConfigKeyEnum.TOTP_ENFORCE)
 
-    if session_2fa_id and (enforce is None or not login_request.totp):
-        await sys_cache.delete(session_2fa_key)
-        response.delete_cookie(CommonConst.SESSION_ID_2FA)
-    elif session_2fa_id and enforce is not None and secret and login_request.totp and await sys_cache.get(session_2fa_key) == login_request.username:
+    if session_2fa_id and enforce is not None and secret and login_request.totp and await sys_cache.get(session_2fa_key) is not None:
+        failures = await sys_cache.get(CacheKey.LOGIN_FAIL) or 0
+        if failures >= 5:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, HttpErrorDetail.TOO_MANY_ATTEMPTS)
         if not pyotp.TOTP(secret).verify(login_request.totp, valid_window=1):
             log.warning(f'{login_request.username} wrong totp')
-            await sys_cache.set(CacheKey.LOGIN_FAIL, (await sys_cache.get(CacheKey.LOGIN_FAIL) or 0) + 1, second=app_config.security.login_lock_seconds)
+            await sys_cache.set(CacheKey.LOGIN_FAIL, failures + 1, second=TimeConst.TOTP_EXPIRATION)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_TOTP)
+        await sys_cache.delete(CacheKey.LOGIN_FAIL)
         await sys_cache.delete(session_2fa_key)
         response.delete_cookie(CommonConst.SESSION_ID_2FA)
         await login(session_id, response, login_request.trust)
@@ -58,12 +42,10 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
     password = await get_config(ConfigKeyEnum.PASSWORD) or app_config.security.password
     if not await verify_password(login_request.password, password) or login_request.username != username:
         log.warning(f'{login_request.username} login failure')
-        if login_request.username == username:
-            await sys_cache.set(CacheKey.LOGIN_FAIL, (await sys_cache.get(CacheKey.LOGIN_FAIL) or 0) + 1, second=app_config.security.login_lock_seconds)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_PASSWORD)
 
     if enforce is not None:
-        await sys_cache.set(CacheKey.NEED_2FA.format(session_id), username, TimeConst.TOTP_EXPIRATION)
+        await sys_cache.set(CacheKey.NEED_2FA.format(session_id), True, TimeConst.TOTP_EXPIRATION)
         response.set_cookie(CommonConst.SESSION_ID_2FA, session_id, max_age=TimeConst.TOTP_EXPIRATION, secure=True, httponly=True, samesite='strict')
         return LoginStatusEnum.NEED_TOTP
 
