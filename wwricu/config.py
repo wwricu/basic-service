@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx2
 from dotenv import load_dotenv
 from loguru import logger as log
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from pydantic_settings import BaseSettings
 
 from wwricu.domain.enum import EnvironmentEnum
@@ -48,11 +48,17 @@ class EnvironmentVariable(BaseSettings):
     CF_ACCOUNT_ID: str
     CF_API_TOKEN: str
 
-    ENV: EnvironmentEnum = EnvironmentEnum.PRODUCTION
-    VERSION: str = ENV
+    ENV: EnvironmentEnum = EnvironmentEnum.DEVELOPMENT
+    VERSION: str = ''
     BASE_DOMAIN: str = 'wwr.icu'
     LOG_PATH: str = 'log'
     CONFIG_FILE: str = 'dev.config.json'
+
+    @model_validator(mode='after')
+    def resolve_version(self):
+        if not self.VERSION:
+            self.VERSION = self.ENV.value
+        return self
 
     @property
     def resource_domain(self) -> str:
