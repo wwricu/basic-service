@@ -38,7 +38,7 @@ class CacheKey(StrEnum):
     ALL_TAGS = 'all_tags:{type}'
     SESSION_IDS = 'login_sessions'
     NEED_2FA = 'need_2fa:session_id:{}'
-    LOGIN_FAIL = 'login_fail:{}'
+    LOGIN_FAIL = 'login_fail'
 
 
 class TimeConst(IntEnum):
