@@ -24,7 +24,7 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
     secret = await get_config(ConfigKeyEnum.TOTP_SECRET)
     enforce = await get_config(ConfigKeyEnum.TOTP_ENFORCE)
 
-    if session_2fa_id and enforce is not None and secret and login_request.totp and await sys_cache.get(session_2fa_key) is not None:
+    if session_2fa_id and enforce is not None and secret and login_request.totp and await session_cache.get(session_2fa_key) is not None:
         failures = await sys_cache.get(CacheKey.LOGIN_FAIL) or 0
         if failures >= 5:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, HttpErrorDetail.TOO_MANY_ATTEMPTS)
@@ -33,7 +33,7 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
             await sys_cache.set(CacheKey.LOGIN_FAIL, failures + 1, second=TimeConst.TOTP_EXPIRATION)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_TOTP)
         await sys_cache.delete(CacheKey.LOGIN_FAIL)
-        await sys_cache.delete(session_2fa_key)
+        await session_cache.delete(session_2fa_key)
         response.delete_cookie(CommonConst.SESSION_ID_2FA)
         await login(session_id, response, login_request.trust)
         return LoginStatusEnum.OK
@@ -45,7 +45,7 @@ async def authenticate(login_request: LoginRO, request: Request, response: Respo
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=HttpErrorDetail.WRONG_PASSWORD)
 
     if enforce is not None:
-        await sys_cache.set(CacheKey.NEED_2FA.format(session_id), True, TimeConst.TOTP_EXPIRATION)
+        await session_cache.set(CacheKey.NEED_2FA.format(session_id), True, TimeConst.TOTP_EXPIRATION)
         response.set_cookie(CommonConst.SESSION_ID_2FA, session_id, max_age=TimeConst.TOTP_EXPIRATION, secure=True, httponly=True, samesite='strict')
         return LoginStatusEnum.NEED_TOTP
 
@@ -99,6 +99,9 @@ async def login(session_id: str, response: Response, trust: bool = False):
 
 
 async def logout(request: Request, response: Response):
+    if (session_2fa_id := request.cookies.get(CommonConst.SESSION_ID_2FA)) is not None:
+        await session_cache.delete(CacheKey.NEED_2FA.format(session_2fa_id))
+        response.delete_cookie(CommonConst.SESSION_ID_2FA)
     if (session_id := request.cookies.get(CommonConst.SESSION_ID)) is None:
         return
     response.delete_cookie(CommonConst.SESSION_ID, domain=env.BASE_DOMAIN)
